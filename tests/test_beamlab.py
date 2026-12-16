@@ -1,0 +1,138 @@
+"""Tests that run without pytest: python3 tests/test_beamlab.py"""
+import math
+import os
+import re
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from beamlab import beam, section
+
+ran = [0]
+
+
+def check(name, cond, detail=""):
+    ran[0] += 1
+    if not cond:
+        raise AssertionError("%s %s" % (name, detail))
+    print("ok   %s" % name)
+
+
+SEC = section.rectangle(0.030, 0.004)
+EI = 69.0e9 * SEC["I_m4"]
+L = 0.25
+LOAD = 50.0
+
+check("the second moment is bt^3/12 and the mass per length is rho bt",
+      abs(SEC["I_m4"] - 0.030 * 0.004 ** 3 / 12) < 1e-18
+      and abs(SEC["mass_per_m"] - 2700.0 * 0.030 * 0.004) < 1e-12,
+      "I %.3e, m %.4f" % (SEC["I_m4"], SEC["mass_per_m"]))
+circ = section.circle(0.010)
+check("a round section is pi d^4/64", abs(circ["I_m4"] - math.pi * 0.010 ** 4 / 64) < 1e-18,
+      "%.3e" % circ["I_m4"])
+
+for n in (1, 2, 4, 8, 32):
+    r = beam.static_tip_load(n, L, EI, SEC["mass_per_m"], LOAD)
+    exact = beam.exact_tip_deflection(L, EI, LOAD)
+    check("the tip deflection is the closed form on a %d-element mesh" % n,
+          abs(r["tip_deflection_m"] - exact) < 1e-9 * abs(exact),
+          "%.9e vs %.9e" % (r["tip_deflection_m"], exact))
+r = beam.static_tip_load(16, L, EI, SEC["mass_per_m"], LOAD)
+check("the root carries the load and the moment it makes",
+      abs(r["root_reaction_n"] + LOAD) < 1e-9 and abs(r["root_moment_nm"] + LOAD * L) < 1e-9,
+      "%.3f N, %.3f Nm" % (r["root_reaction_n"], r["root_moment_nm"]))
+check("the deflection grows monotonically along the beam",
+      all(b >= a - 1e-15 for a, b in zip(r["deflection_m"], r["deflection_m"][1:])), "")
+check("half the length gives an eighth of the tip deflection",
+      abs(abs(beam.static_tip_load(8, L / 2, EI, SEC["mass_per_m"], LOAD)["tip_deflection_m"])
+          / abs(beam.static_tip_load(8, L, EI, SEC["mass_per_m"], LOAD)["tip_deflection_m"])
+          - 0.125) < 1e-12, "")
+
+fe = beam.frequencies(32, L, EI, SEC["mass_per_m"], 3, "cantilever")
+ex = beam.exact_frequencies(L, EI, SEC["mass_per_m"], "cantilever", 3)
+check("all three cantilever modes are within 0.01% at 32 elements",
+      all(abs(f - x) / x < 1e-4 for f, x in zip(fe, ex)),
+      ", ".join("%.4f vs %.4f" % (f, x) for f, x in zip(fe, ex)))
+fe_ss = beam.frequencies(32, L, EI, SEC["mass_per_m"], 3, "simply_supported")
+ex_ss = beam.exact_frequencies(L, EI, SEC["mass_per_m"], "simply_supported", 3)
+check("and so are the simply supported ones, which have their own roots",
+      all(abs(f - x) / x < 1e-4 for f, x in zip(fe_ss, ex_ss)),
+      ", ".join("%.3f vs %.3f" % (f, x) for f, x in zip(fe_ss, ex_ss)))
+check("the simply supported fundamental is 0.224x the cantilever one, as the roots say",
+      abs(ex_ss[0] / ex[0] - (math.pi / 1.875104068711961) ** 2) < 1e-9,
+      "%.6f" % (ex_ss[0] / ex[0]))
+
+rows = beam.convergence(L, EI, SEC["mass_per_m"])
+orders = [r["order"] for r in rows if r["order"] is not None]
+check("the first mode closes at fourth order on the 4 to 16 element rows",
+      all(3.5 < o < 4.5 for o in orders[:3]), ", ".join("%.2f" % o for o in orders))
+check("and the error falls monotonically until round-off",
+      rows[0]["error_pct"] > rows[1]["error_pct"] > rows[2]["error_pct"] > rows[3]["error_pct"], "")
+check("the last row is round-off, not convergence: below 1e-5 per cent and the order breaks",
+      rows[-1]["error_pct"] < 1e-5 and not (3.0 < orders[-1] < 5.0),
+      "%.2e%%, order %.2f" % (rows[-1]["error_pct"], orders[-1]))
+
+fixed = beam.bracket_sweep(0.030, [0.002, 0.004, 0.008], L, LOAD, 69.0e9, 2700.0)
+check("four times the thickness is four times the mass and a sixty-fourth of the deflection",
+      abs(fixed[2]["mass_kg"] / fixed[0]["mass_kg"] - 4.0) < 1e-9
+      and abs(fixed[0]["tip_deflection_m"] / fixed[2]["tip_deflection_m"] - 64.0) < 1e-6,
+      "%.3f, %.3f" % (fixed[2]["mass_kg"] / fixed[0]["mass_kg"],
+                      fixed[0]["tip_deflection_m"] / fixed[2]["tip_deflection_m"]))
+same = beam.equal_mass_sweep(0.081, L, [0.002, 0.012], LOAD, 69.0e9, 2700.0)
+check("at equal mass six times the depth is thirty-six times the second moment",
+      abs(same[1]["I_m4"] / same[0]["I_m4"] - 36.0) < 1e-9,
+      "%.3f" % (same[1]["I_m4"] / same[0]["I_m4"]))
+check("and the same mass is held to the gram at both ends",
+      abs(same[0]["mass_kg"] - same[1]["mass_kg"]) < 1e-12, "")
+check("so the deeper section is stiffer by the same factor",
+      abs(same[0]["tip_deflection_m"] / same[1]["tip_deflection_m"] - 36.0) < 1e-6,
+      "%.3f" % (same[0]["tip_deflection_m"] / same[1]["tip_deflection_m"]))
+
+ke = beam.element_stiffness(EI, 0.1)
+me = beam.element_mass(SEC["mass_per_m"], 0.1)
+check("both element matrices are symmetric",
+      np.allclose(ke, ke.T) and np.allclose(me, me.T), "")
+rigid = np.array([1.0, 0.0, 1.0, 0.0])
+check("a rigid translation carries exactly the element mass, m = u^T M u",
+      abs(rigid @ me @ rigid - SEC["mass_per_m"] * 0.1) < 1e-12,
+      "%.6e" % (rigid @ me @ rigid))
+check("a rigid-body translation puts no force in the element",
+      np.allclose(ke @ np.array([1.0, 0.0, 1.0, 0.0]), 0.0), "")
+check("a rigid-body rotation does the same",
+      np.allclose(ke @ np.array([0.0, 1.0, 0.1, 1.0]), 0.0), "")
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+readme = open(os.path.join(root, "README.md"), encoding="utf-8").read()
+src = open(os.path.join(root, "tests", "test_beamlab.py"), encoding="utf-8").read()
+import contextlib
+import io
+import tempfile
+
+from beamlab.__main__ import main as cli
+
+
+def command_block(cmd):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        cli([cmd, "--json", "--out", tempfile.mkdtemp()])
+    return buf.getvalue().rstrip("\n")
+
+
+for _cmd in ("verify", "bracket"):
+    _text = command_block(_cmd)
+    check("the README's %s block is that command's own output, verbatim" % _cmd,
+          ("```\n" + _text + "\n```") in readme, "%d lines" % len(_text.splitlines()))
+
+check("every module and tool is named in the layout block",
+      all(name in readme for name in ("beamlab/beam.py", "beamlab/section.py", "beamlab/__main__.py",
+                                      "tests/test_beamlab.py", "tools/make_figures.py")), "")
+
+stated = re.search(r"#\s*(\d+) checks", readme)
+total = ran[0] + 1  # the count check itself
+check("the README states the number of checks this file actually runs",
+      stated is not None and int(stated.group(1)) == total,
+      "readme says %s, this run counts %d" % (stated.group(1) if stated else "nothing", total))
+
+print("all %d checks passed" % ran[0])

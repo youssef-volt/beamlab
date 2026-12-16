@@ -1,0 +1,134 @@
+"""Command line: verify the solver against the closed form, then use it on a bracket."""
+import argparse
+import json
+import os
+
+from . import beam, section
+
+
+def cmd_verify(args):
+    """The solver against the closed form it is supposed to reproduce."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.convergence(args.length, EI, sec["mass_per_m"], support=args.support)
+    static = beam.static_tip_load(args.elements, args.length, EI, sec["mass_per_m"], args.load,
+                                  args.support)
+    exact_tip = beam.exact_tip_deflection(args.length, EI, args.load)
+    freqs = beam.frequencies(args.elements, args.length, EI, sec["mass_per_m"], 3, args.support)
+    exact_freqs = beam.exact_frequencies(args.length, EI, sec["mass_per_m"], args.support, 3)
+    print("| mode | finite element | closed form | difference |")
+    print("| --- | --- | --- | --- |")
+    print("| tip deflection, %.0f N | %.6e m | %.6e m | %.1e |"
+          % (args.load, static["tip_deflection_m"], exact_tip,
+             static["tip_deflection_m"] - exact_tip))
+    for k, (f, x) in enumerate(zip(freqs, exact_freqs), start=1):
+        print("| mode %d | %.2f Hz | %.2f Hz | %+.3f%% |" % (k, f, x, 100.0 * (f - x) / x))
+    print("")
+    print("| elements | first mode | closed form | error | observed order |")
+    print("| --- | --- | --- | --- | --- |")
+    for r in rows:
+        order = "-" if r["order"] is None else "%.2f" % r["order"]
+        print("| %d | %.4f Hz | %.4f Hz | %.2e%% | %s |"
+              % (r["elements"], r["f1_hz"], r["exact_hz"], r["error_pct"], order))
+    print("")
+    print("The tip deflection is the closed form to round-off on every mesh, because the exact "
+          "solution of a uniform beam under a nodal load is a cubic and a cubic Hermite element "
+          "contains every cubic. The frequencies are not exact - the mode shapes are still cubics - "
+          "and they close at fourth order until round-off takes over, which is the row where the "
+          "observed order stops meaning anything.")
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "verify.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "static": static["tip_deflection_m"],
+                       "exact_tip": exact_tip, "frequencies": freqs, "exact": exact_freqs,
+                       "convergence": rows}, fh, indent=1)
+    return rows
+
+
+def cmd_bracket(args):
+    """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
+    thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
+    rows = beam.bracket_sweep(args.width, thicknesses, args.length, args.load, args.modulus,
+                              args.density)
+    print("| thickness | mass | second moment | tip deflection | first mode | stiffness per kg |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    for r in rows:
+        print("| %.1f mm | %.1f g | %.3e m4 | %.3f mm | %.1f Hz | %.3g 1/(m kg) |"
+              % (1000 * r["thickness_m"], 1000 * r["mass_kg"], r["I_m4"],
+                 1000 * r["tip_deflection_m"], r["f1_hz"], r["stiffness_per_kg"]))
+    first, last = rows[0], rows[-1]
+    print("")
+    print("Four times the thickness is four times the mass, sixty-four times the second moment and "
+          "a sixty-fourth of the tip deflection: %.2f mm at %.1f mm of section, %.3f mm at %.1f mm, "
+          "for %.0f g against %.0f g. At a fixed width, thickness is simply bought with mass and "
+          "stiffness per kilogram rises %.1fx across the sweep - which is why the interesting "
+          "question is the other one, the same mass spent differently."
+          % (1000 * first["tip_deflection_m"], 1000 * first["thickness_m"],
+             1000 * last["tip_deflection_m"], 1000 * last["thickness_m"],
+             1000 * first["mass_kg"], 1000 * last["mass_kg"],
+             last["stiffness_per_kg"] / first["stiffness_per_kg"]))
+    target_mass = args.mass
+    depths = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)]
+    same = beam.equal_mass_sweep(target_mass, args.length, depths, args.load, args.modulus,
+                                 args.density)
+    print("")
+    print("| depth | width for %.0f g | second moment | tip deflection | first mode |" % (
+        1000 * target_mass))
+    print("| --- | --- | --- | --- | --- |")
+    for r in same:
+        print("| %.1f mm | %.1f mm | %.3e m4 | %.3f mm | %.1f Hz |"
+              % (1000 * r["thickness_m"], 1000 * r["width_m"], r["I_m4"],
+                 1000 * r["tip_deflection_m"], r["f1_hz"]))
+    thin, deep = same[0], same[-1]
+    print("")
+    print("Same %.0f g, six times the depth and a sixth of the width: the second moment rises "
+          "%.0fx, the tip deflection falls from %.2f mm to %.3f mm and the first mode goes from "
+          "%.1f Hz to %.1f Hz. At equal mass the material wants to be as far from the neutral axis "
+          "as the section allows, which is the sentence this table exists to earn."
+          % (1000 * target_mass, deep["I_m4"] / thin["I_m4"],
+             1000 * thin["tip_deflection_m"], 1000 * deep["tip_deflection_m"],
+             thin["f1_hz"], deep["f1_hz"]))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "bracket.json"), "w") as fh:
+            json.dump({"fixed_width": rows, "equal_mass": same}, fh, indent=1)
+    return rows
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="beamlab")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("verify", help="the solver against the closed form")
+    v.add_argument("--length", type=float, default=0.25, help="beam length, m")
+    v.add_argument("--width", type=float, default=0.030, help="section width along the bending axis, m")
+    v.add_argument("--thickness", type=float, default=0.004, help="section thickness, m")
+    v.add_argument("--modulus", type=float, default=69.0e9, help="Young's modulus, Pa")
+    v.add_argument("--density", type=float, default=2700.0, help="density, kg/m3")
+    v.add_argument("--load", type=float, default=50.0, help="tip load, N")
+    v.add_argument("--elements", type=int, default=32, help="mesh for the static and mode rows")
+    v.add_argument("--support", default="cantilever", choices=["cantilever", "simply_supported"])
+    v.add_argument("--out", default="results")
+    v.add_argument("--json", action="store_true")
+    v.set_defaults(func=cmd_verify)
+    b = sub.add_parser("bracket", help="mass against stiffness as the section thickens")
+    b.add_argument("--length", type=float, default=0.25)
+    b.add_argument("--width", type=float, default=0.030)
+    b.add_argument("--thickness", type=float, default=0.004, help="middle thickness, m")
+    b.add_argument("--modulus", type=float, default=69.0e9)
+    b.add_argument("--density", type=float, default=2700.0)
+    b.add_argument("--load", type=float, default=50.0)
+    b.add_argument("--mass", type=float, default=0.081, help="bracket mass for the equal-mass sweep, kg")
+    b.add_argument("--out", default="results")
+    b.add_argument("--json", action="store_true")
+    b.set_defaults(func=cmd_bracket)
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    args.func(args)
+    return 0
+
+
+if __name__ == "__main__":
+    main()
