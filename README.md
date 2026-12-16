@@ -51,7 +51,11 @@ python3 -m beamlab verify
 | 32 | 52.2640 Hz | 52.2640 Hz | 7.53e-07% | 4.12 |
 | 64 | 52.2640 Hz | 52.2640 Hz | 1.15e-06% | -0.61 |
 
-The tip deflection is the closed form to round-off on every mesh, because the exact solution of a uniform beam under a nodal load is a cubic and a cubic Hermite element contains every cubic. The frequencies are not exact - the mode shapes are still cubics - and they close at fourth order until round-off takes over, which is the row where the observed order stops meaning anything.
+The tip deflection is the closed form to round-off on every mesh, because the exact solution
+of a uniform beam under a nodal load is a cubic and a cubic Hermite element contains every
+cubic. The frequencies are not exact - the mode shapes are still cubics - and they close at
+fourth order until round-off takes over, which is the row where the observed order stops
+meaning anything.
 ```
 
 Two things to read there. The tip deflection row is the closed form to round-off on every mesh from
@@ -86,7 +90,11 @@ python3 -m beamlab bracket
 | 6.0 mm | 121.5 g | 5.400e-10 m4 | 6.989 mm | 78.4 Hz | 1.18e+03 1/(m kg) |
 | 8.0 mm | 162.0 g | 1.280e-09 m4 | 2.949 mm | 104.5 Hz | 2.09e+03 1/(m kg) |
 
-Four times the thickness is four times the mass, sixty-four times the second moment and a sixty-fourth of the tip deflection: 188.71 mm at 2.0 mm of section, 2.949 mm at 8.0 mm, for 40 g against 162 g. At a fixed width, thickness is simply bought with mass and stiffness per kilogram rises 16.0x across the sweep - which is why the interesting question is the other one, the same mass spent differently.
+Four times the thickness is four times the mass, sixty-four times the second moment and a
+sixty-fourth of the tip deflection: 188.71 mm at 2.0 mm of section, 2.949 mm at 8.0 mm, for
+40 g against 162 g. At a fixed width, thickness is simply bought with mass and stiffness per
+kilogram rises 16.0x across the sweep - which is why the interesting question is the other
+one, the same mass spent differently.
 
 | depth | width for 81 g | second moment | tip deflection | first mode |
 | --- | --- | --- | --- | --- |
@@ -97,7 +105,10 @@ Four times the thickness is four times the mass, sixty-four times the second mom
 | 8.0 mm | 15.0 mm | 6.400e-10 m4 | 5.897 mm | 104.5 Hz |
 | 12.0 mm | 10.0 mm | 1.440e-09 m4 | 2.621 mm | 156.8 Hz |
 
-Same 81 g, six times the depth and a sixth of the width: the second moment rises 36x, the tip deflection falls from 94.35 mm to 2.621 mm and the first mode goes from 26.1 Hz to 156.8 Hz. At equal mass the material wants to be as far from the neutral axis as the section allows, which is the sentence this table exists to earn.
+Same 81 g, six times the depth and a sixth of the width: the second moment rises 36x, the
+tip deflection falls from 94.35 mm to 2.621 mm and the first mode goes from 26.1 Hz to 156.8
+Hz. At equal mass the material wants to be as far from the neutral axis as the section
+allows, which is the sentence this table exists to earn.
 ```
 
 Same 81 g, six times the depth and a sixth of the width: the second moment rises 36x, the tip

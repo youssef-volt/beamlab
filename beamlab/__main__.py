@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import textwrap
 
 from . import beam, section
 
@@ -31,11 +32,12 @@ def cmd_verify(args):
         print("| %d | %.4f Hz | %.4f Hz | %.2e%% | %s |"
               % (r["elements"], r["f1_hz"], r["exact_hz"], r["error_pct"], order))
     print("")
-    print("The tip deflection is the closed form to round-off on every mesh, because the exact "
-          "solution of a uniform beam under a nodal load is a cubic and a cubic Hermite element "
-          "contains every cubic. The frequencies are not exact - the mode shapes are still cubics - "
-          "and they close at fourth order until round-off takes over, which is the row where the "
-          "observed order stops meaning anything.")
+    print(textwrap.fill(
+        "The tip deflection is the closed form to round-off on every mesh, because the exact "
+        "solution of a uniform beam under a nodal load is a cubic and a cubic Hermite element "
+        "contains every cubic. The frequencies are not exact - the mode shapes are still cubics - "
+        "and they close at fourth order until round-off takes over, which is the row where the "
+        "observed order stops meaning anything.", width=92))
     if args.json:
         os.makedirs(args.out, exist_ok=True)
         with open(os.path.join(args.out, "verify.json"), "w") as fh:
@@ -58,15 +60,16 @@ def cmd_bracket(args):
                  1000 * r["tip_deflection_m"], r["f1_hz"], r["stiffness_per_kg"]))
     first, last = rows[0], rows[-1]
     print("")
-    print("Four times the thickness is four times the mass, sixty-four times the second moment and "
-          "a sixty-fourth of the tip deflection: %.2f mm at %.1f mm of section, %.3f mm at %.1f mm, "
-          "for %.0f g against %.0f g. At a fixed width, thickness is simply bought with mass and "
-          "stiffness per kilogram rises %.1fx across the sweep - which is why the interesting "
-          "question is the other one, the same mass spent differently."
-          % (1000 * first["tip_deflection_m"], 1000 * first["thickness_m"],
-             1000 * last["tip_deflection_m"], 1000 * last["thickness_m"],
-             1000 * first["mass_kg"], 1000 * last["mass_kg"],
-             last["stiffness_per_kg"] / first["stiffness_per_kg"]))
+    print(textwrap.fill(
+        "Four times the thickness is four times the mass, sixty-four times the second moment and "
+        "a sixty-fourth of the tip deflection: %.2f mm at %.1f mm of section, %.3f mm at %.1f mm, "
+        "for %.0f g against %.0f g. At a fixed width, thickness is simply bought with mass and "
+        "stiffness per kilogram rises %.1fx across the sweep - which is why the interesting "
+        "question is the other one, the same mass spent differently."
+        % (1000 * first["tip_deflection_m"], 1000 * first["thickness_m"],
+           1000 * last["tip_deflection_m"], 1000 * last["thickness_m"],
+           1000 * first["mass_kg"], 1000 * last["mass_kg"],
+           last["stiffness_per_kg"] / first["stiffness_per_kg"]), width=92))
     target_mass = args.mass
     depths = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)]
     same = beam.equal_mass_sweep(target_mass, args.length, depths, args.load, args.modulus,
@@ -81,13 +84,14 @@ def cmd_bracket(args):
                  1000 * r["tip_deflection_m"], r["f1_hz"]))
     thin, deep = same[0], same[-1]
     print("")
-    print("Same %.0f g, six times the depth and a sixth of the width: the second moment rises "
-          "%.0fx, the tip deflection falls from %.2f mm to %.3f mm and the first mode goes from "
-          "%.1f Hz to %.1f Hz. At equal mass the material wants to be as far from the neutral axis "
-          "as the section allows, which is the sentence this table exists to earn."
-          % (1000 * target_mass, deep["I_m4"] / thin["I_m4"],
-             1000 * thin["tip_deflection_m"], 1000 * deep["tip_deflection_m"],
-             thin["f1_hz"], deep["f1_hz"]))
+    print(textwrap.fill(
+        "Same %.0f g, six times the depth and a sixth of the width: the second moment rises "
+        "%.0fx, the tip deflection falls from %.2f mm to %.3f mm and the first mode goes from "
+        "%.1f Hz to %.1f Hz. At equal mass the material wants to be as far from the neutral axis "
+        "as the section allows, which is the sentence this table exists to earn."
+        % (1000 * target_mass, deep["I_m4"] / thin["I_m4"],
+           1000 * thin["tip_deflection_m"], 1000 * deep["tip_deflection_m"],
+           thin["f1_hz"], deep["f1_hz"]), width=92))
     if args.json:
         os.makedirs(args.out, exist_ok=True)
         with open(os.path.join(args.out, "bracket.json"), "w") as fh:
