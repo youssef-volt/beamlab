@@ -226,6 +226,37 @@ The Limits entry is corrected to say this, and to keep the part that was right: 
 the middle or a load that is not a polynomial in the element still make the answer approximate
 everywhere, not just between nodes.
 
+## Compression, and the load at which the first mode reaches zero
+
+The Limits say the model is linear and static with no buckling. A compressive axial load softens a beam
+- the geometric stiffness subtracts from the elastic one - so the frequency falls with the load and
+reaches zero at the load that buckles it. `element_geometric_stiffness` adds the standard consistent
+matrix and `buckling_load` bisects on the load where the first frequency reaches zero:
+
+```bash
+python3 -m beamlab buckling
+```
+```
+| compression | first mode | against unloaded |
+| ---: | ---: | ---: |
+| 0.00 Pcr | 154.58 Hz | 1.000 |
+| 0.25 Pcr | 135.13 Hz | 0.874 |
+| 0.50 Pcr | 111.43 Hz | 0.721 |
+| 0.75 Pcr | 79.63 Hz | 0.515 |
+| 0.90 Pcr | 50.70 Hz | 0.328 |
+| 0.99 Pcr | 16.10 Hz | 0.104 |
+```
+
+The element model gives 11767.7 N for this bracket as a cantilever, against Euler's `pi^2 EI / (4 L^2)`
+of the same 11767.7 - a ratio of 1.00000 - and four times that as a pinned column, which the test also
+pins. That agreement is the check that the geometric matrix and its sign are right; the sign is the only
+thing that decides whether a load stiffens the beam or buckles it. A tensile load stiffens
+the same beam by the same rule, and the sign is the only thing that decides which of the two happens.
+
+What this does not do is follow the post-buckled shape: at the critical load the linear model says the
+frequency is zero and beyond it says nothing at all, because the assumption that deflections are small
+has already failed. So the number here is a limit to design against, not a behaviour to simulate.
+
 ## A tapered bracket, and the uniform section it is usually checked as
 
 The Limits say every element in a run has the same section. Nothing in the element formulation needs
@@ -347,8 +378,11 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
   and the section above prices a taper: at the sharpest tip it is 1.8 times more flexible than the
   uniform beam of the root depth, and a third stiffer than a uniform beam of the same mass. A beam of
   two materials still needs the modulus threaded through as well, which it is not.
-- **Linear, static, undamped.** Small deflection, no buckling, no plasticity, no damping in the
-  frequency problem. A bracket loaded past its yield is outside this model entirely, and so is one
+- **Linear, static, undamped.** Small deflection, no plasticity, no damping in the frequency
+  problem. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
+  section above shows the element model reaching Euler's load to five figures - 11767.7 N for this
+  bracket as a cantilever - but past that load the linear assumption has already failed, so there is
+  nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely, and so is one
   whose deflection is large enough to change its own geometry.
 - **The supports are ideal, unless you make the root soft.** A pinned end is frictionless, and a
   clamped root is rigid by default; `root_spring_nm_per_rad` replaces that clamp with a rotational
@@ -387,7 +421,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 56 checks
+python3 tests/test_beamlab.py     # 60 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

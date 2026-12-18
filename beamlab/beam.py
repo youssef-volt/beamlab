@@ -75,6 +75,52 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
 
 
 #: the support conditions this package offers: the fixed degrees of freedom of a beam of n elements
+def element_geometric_stiffness(axial_n: float, L: float) -> np.ndarray:
+    """The geometric stiffness of one element under a tensile axial load ``axial_n``.
+
+    A tensile load stiffens a beam and a compressive one softens it; the first frequency falls to zero
+    at the load that buckles it. This is the standard consistent matrix for a two-node beam element,
+    the same shape as the elastic one with ``P/L`` in place of ``EI/L^3``.
+    """
+    c = axial_n / (30.0 * L)
+    return c * np.array([
+        [36.0, 3.0 * L, -36.0, 3.0 * L],
+        [3.0 * L, 4.0 * L * L, -3.0 * L, -L * L],
+        [-36.0, -3.0 * L, 36.0, -3.0 * L],
+        [3.0 * L, -L * L, -3.0 * L, 4.0 * L * L],
+    ])
+
+
+def buckling_load(n_elements: int, length_m: float, EI: float, support: str = "cantilever"):
+    """The axial load at which the first frequency reaches zero, found by bisection on it.
+
+    ``frequencies`` with an axial load added to the stiffness gives a frequency that falls as the load
+    rises; the load where it reaches zero is the buckling load, and the closed form for a cantilever is
+    ``pi^2 EI / (4 L^2)``.
+    """
+    def first_f(compression):
+        # compression is a negative axial load: it softens the beam until the mode reaches zero
+        return frequencies(n_elements, length_m, EI, 1.0, 1, support=support,
+                           axial_load_n=-compression)[0]
+
+    lo, hi = 0.0, 4.0 * math.pi ** 2 * EI / length_m ** 2
+    if first_f(hi) > 0.0:
+        return None
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if first_f(mid) > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def exact_buckling_load(length_m: float, EI: float, support: str = "cantilever") -> float:
+    """Euler's load: pi^2 EI / (4 L^2) for a cantilever, pi^2 EI / L^2 for a pinned-pinned column."""
+    factor = 0.25 if support == "cantilever" else 1.0
+    return factor * math.pi ** 2 * EI / length_m ** 2
+
+
 def fixed_dofs(n_elements: int, support: str):
     """Which degrees of freedom the support takes away.
 
@@ -198,7 +244,7 @@ def udl_field_error(length_m: float, EI: float, mass_per_m: float, w_n_per_m: fl
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
-                root_spring_nm_per_rad: float = 0.0):
+                root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -207,6 +253,14 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
                     payload_node)
+    if axial_load_n:
+        L = length_m / n_elements
+        for e in range(n_elements):
+            dofs = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
+            kg = element_geometric_stiffness(axial_load_n, L)
+            for a in range(4):
+                for b in range(4):
+                    K[dofs[a], dofs[b]] += kg[a, b]
     if root_spring_nm_per_rad > 0.0:
         # the root's slope is a spring to ground, not a fixed degree of freedom
         K[1, 1] += root_spring_nm_per_rad

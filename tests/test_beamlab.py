@@ -257,6 +257,21 @@ check("the README quotes the taper table exactly as the model prints it",
                            for d in (0.012, 0.010, 0.008, 0.005)]) in
       (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
 
+# buckling: the element model against Euler's load, and the mode falling with compression
+_buckle = beam.buckling_load(64, 0.25, 29.8)
+_euler = beam.exact_buckling_load(0.25, 29.8)
+check("the element model buckles at Euler's load for a cantilever",
+      abs(_buckle - _euler) / _euler < 1e-4, (_buckle, _euler))
+_pinned = beam.buckling_load(64, 0.25, 29.8, "simply_supported")
+check("and at Euler's load for a pinned column, which is four times as much",
+      abs(_pinned - 4.0 * _euler) / (4.0 * _euler) < 1e-3, (_pinned, 4.0 * _euler))
+_loaded = [beam.frequencies(64, 0.25, 29.8, 1.0, 1, axial_load_n=-f * _euler)[0]
+           for f in (0.0, 0.5, 0.9)]
+check("the first mode falls as the compression rises",
+      _loaded[0] > _loaded[1] > _loaded[2] > 0.0, [round(v, 2) for v in _loaded])
+check("the README quotes the buckling table",
+      "| 0.90 Pcr |" in (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

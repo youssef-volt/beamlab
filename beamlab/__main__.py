@@ -135,6 +135,25 @@ def cmd_udl(args):
     return rows
 
 
+def cmd_buckling(args):
+    """The first mode against compressive load, and the load where it reaches zero."""
+    EI = args.modulus * args.width * args.depth ** 3 / 12.0
+    pc = beam.exact_buckling_load(args.length, EI)
+    numeric = beam.buckling_load(64, args.length, EI)
+    print("| compression | first mode | against unloaded |")
+    print("| ---: | ---: | ---: |")
+    base = beam.frequencies(64, args.length, EI, 1.0, 1)[0]
+    for p in (0.0, 0.25, 0.5, 0.75, 0.9, 0.99):
+        f = beam.frequencies(64, args.length, EI, 1.0, 1, axial_load_n=-p * pc)[0]
+        print("| %.2f Pcr | %.2f Hz | %.3f |" % (p, f, f / base))
+    print("")
+    print(textwrap.fill(
+        "The element model buckles at %.1f N, against Euler's %.1f N for a cantilever - a ratio of "
+        "%.5f. Past that load the linear model has failed and says nothing." % (
+            numeric, pc, numeric / pc), width=92))
+    return {"numeric_n": numeric, "euler_n": pc}
+
+
 def cmd_taper(args):
     """A tapered bracket against the uniform sections it might be checked as."""
     rows = [beam.taper_sweep(args.length, args.root, d, args.width, args.modulus, args.load)
@@ -320,6 +339,13 @@ def build_parser():
     tp.add_argument("--load", type=float, default=40.0)
     tp.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     tp.set_defaults(func=cmd_taper)
+
+    bk = sub.add_parser("buckling", help="the first mode against compression, and Euler's load")
+    bk.add_argument("--length", type=float, default=0.250)
+    bk.add_argument("--width", type=float, default=0.030)
+    bk.add_argument("--depth", type=float, default=0.012)
+    bk.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    bk.set_defaults(func=cmd_buckling)
     return p
 
 
