@@ -135,6 +135,22 @@ def cmd_udl(args):
     return rows
 
 
+def cmd_rootspring(args):
+    """First frequency against how soft the bolted root is."""
+    area = args.width * args.depth
+    inertia = args.width * args.depth ** 3 / 12.0
+    rep = beam.root_spring_sweep(args.length, args.modulus * inertia, args.density * area)
+    print(beam.root_spring_markdown(rep))
+    print("")
+    print(textwrap.fill(
+        "The clamped first mode is %.1f Hz and 3EI/L is %.0f N m/rad. A root that stiff still takes the "
+        "first mode to %.2f of the clamped value, so the ideal clamp is not a small assumption. The "
+        "closed form f/sqrt(1 + 3EI/(kL)) agrees at a rigid root and is optimistic by about 15%% once "
+        "the root is soft." % (rep["f_clamped_hz"], rep["pivot_nm_per_rad"],
+                               rep["rows"][1]["ratio"]), width=92))
+    return rep
+
+
 def cmd_shear(args):
     """First frequency against section depth: Euler-Bernoulli and the shear-corrected one."""
     rows = beam.depth_sweep(args.length, args.width, args.density, args.modulus)
@@ -272,6 +288,14 @@ def build_parser():
     sh.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
     sh.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     sh.set_defaults(func=cmd_shear)
+
+    rs = sub.add_parser("rootspring", help="what a soft bolted root costs the first mode")
+    rs.add_argument("--length", type=float, default=0.250)
+    rs.add_argument("--width", type=float, default=0.030)
+    rs.add_argument("--depth", type=float, default=0.012)
+    rs.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
+    rs.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    rs.set_defaults(func=cmd_rootspring)
     return p
 
 

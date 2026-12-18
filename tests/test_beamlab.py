@@ -229,6 +229,19 @@ _readme_shear = (pathlib.Path(__file__).resolve().parent.parent / "README.md").r
 check("the README quotes the shear table at 12 mm",
       "| 12.0 mm | 0.048 | 156.79 Hz | 148.48 Hz | 5.30% |" in _readme_shear)
 
+# a soft root: the clamp is most of a short bracket's stiffness
+_root = beam.root_spring_sweep(0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0,
+                               2700.0 * 0.030 * 0.012)
+check("a root as stiff as 3EI/L still takes most of the first mode",
+      _root["rows"][1]["ratio"] < 0.35, _root["rows"][1]["ratio"])
+check("the closed form agrees at a rigid root and is optimistic once it is soft",
+      abs(_root["rows"][0]["ratio"] - _root["rows"][0]["predicted_ratio"]) < 0.01
+      and _root["rows"][1]["predicted_ratio"] > _root["rows"][1]["ratio"],
+      [(round(r["ratio"], 3), round(r["predicted_ratio"], 3)) for r in _root["rows"][:2]])
+check("the README quotes the root-spring table",
+      "| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 |" in
+      (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

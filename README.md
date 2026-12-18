@@ -226,6 +226,37 @@ The Limits entry is corrected to say this, and to keep the part that was right: 
 the middle or a load that is not a polynomial in the element still make the answer approximate
 everywhere, not just between nodes.
 
+## What a bolted root costs the first mode
+
+The Limits say the supports are ideal, that a clamped root is perfectly rigid, and that real bolt
+joints are the softest part of most brackets. `frequencies(..., root_spring_nm_per_rad=...)` puts the
+softness in: the root's deflection stays zero and its slope becomes a spring to ground. On the same
+12 mm bracket, against the 3EI/L the root's own bending would give it:
+
+```bash
+python3 -m beamlab rootspring
+```
+```
+| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form |
+| ---: | ---: | ---: | ---: | ---: |
+| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 |
+| 357 N m/rad | 0.10x | 40.8 Hz | 0.26 | 0.30 |
+| 178 N m/rad | 0.05x | 29.3 Hz | 0.19 | 0.22 |
+| 89 N m/rad | 0.02x | 20.9 Hz | 0.13 | 0.16 |
+| 36 N m/rad | 0.01x | 13.4 Hz | 0.09 | 0.10 |
+
+```
+
+A root as stiff as the beam itself - 3EI/L, here 3.6 kN m/rad - is not a soft joint, and it still
+takes the first mode to 0.26 of the clamped value. That is the number the "supports are ideal" line
+was hiding: the clamp is not a small assumption, it is most of the stiffness of a short bracket.
+
+The last two columns are the model beside the estimate a designer would reach for, `f = f_clamped /
+sqrt(1 + 3EI/(kL))`. They agree to two figures at a rigid root and the estimate is optimistic by about
+15% once the root is soft - 0.30 against the model's 0.26 at 0.1 of the pivot - so a design that leans
+on the formula is on the unsafe side of it. The model is the element one; the estimate is a
+Dunkerley-style bound, and this is where it stops being a good one.
+
 ## What shear deformation costs, at the depth this bracket actually is
 
 The Limits say Euler-Bernoulli is wrong for a stubby beam, that the rule of thumb is a depth under a
@@ -287,8 +318,11 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
 - **Linear, static, undamped.** Small deflection, no buckling, no plasticity, no damping in the
   frequency problem. A bracket loaded past its yield is outside this model entirely, and so is one
   whose deflection is large enough to change its own geometry.
-- **The supports are ideal.** A clamped root is perfectly rigid and a pinned end is frictionless. Real
-  bolt joints are the softest part of most brackets and nothing here models one.
+- **The supports are ideal, unless you make the root soft.** A pinned end is frictionless, and a
+  clamped root is rigid by default; `root_spring_nm_per_rad` replaces that clamp with a rotational
+  spring, and the section above prices it - a root as stiff as the beam's own 3EI/L takes the first
+  mode to 0.26 of the clamped one. The joint's stiffness is yours to supply: nothing here measures a
+  bolt pattern, and the estimate `f/sqrt(1 + 3EI/(kL))` is optimistic by 15% once the root is soft.
 - **The tip mass is a point mass with no rotary inertia.** `tip_mass` adds a mass at the free end and
   nothing else: no offset of the payload's centre of mass above or below the neutral axis, no
   rotational inertia about its own centre, no bolt compliance between it and the beam. A real motor
@@ -321,7 +355,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 49 checks
+python3 tests/test_beamlab.py     # 52 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

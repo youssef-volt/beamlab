@@ -197,11 +197,22 @@ def udl_field_error(length_m: float, EI: float, mass_per_m: float, w_n_per_m: fl
 
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
-                payload_mass_kg: float = 0.0, payload_node: int | None = None):
-    """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column."""
+                payload_mass_kg: float = 0.0, payload_node: int | None = None,
+                root_spring_nm_per_rad: float = 0.0):
+    """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
+
+    ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
+    is what a bolted joint is: the deflection stays zero, the slope does not. Zero means the ideal
+    clamp every other table uses.
+    """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
                     payload_node)
-    fixed = fixed_dofs(n_elements, support)
+    if root_spring_nm_per_rad > 0.0:
+        # the root's slope is a spring to ground, not a fixed degree of freedom
+        K[1, 1] += root_spring_nm_per_rad
+        fixed = [0] if support == "cantilever" else fixed_dofs(n_elements, support)
+    else:
+        fixed = fixed_dofs(n_elements, support)
     free = [d for d in range(K.shape[0]) if d not in fixed]
     Kf = K[np.ix_(free, free)]
     Mf = M[np.ix_(free, free)]
@@ -374,6 +385,35 @@ def timoshenko_frequency(length_m: float, EI: float, mass_per_m: float, E_pa: fl
     return {"f_eb_hz": f_eb, "f_timoshenko_hz": f_eb / math.sqrt(1.0 + shear * S),
             "drop_pct": 100.0 * (1.0 - 1.0 / math.sqrt(1.0 + shear * S)),
             "shear_parameter": S, "shear_flexibility": shear}
+
+
+def root_spring_sweep(length_m: float, EI: float, mass_per_m: float,
+                      stiffnesses=(1.0e6, 357.0, 178.0, 89.0, 36.0), n_elements: int = 32):
+    """First frequency against how soft the bolted root is, beside the ideal clamp and the closed form.
+
+    For a cantilever on a root spring ``k`` the closed form is ``f = f_clamped / sqrt(1 + 3 EI / (k L))``,
+    so ``k = 3 EI / L`` halves the squared frequency and takes the first mode to 0.71 of the clamped
+    value. The sweep reports the ratio the element model gives beside the ratio the formula gives.
+    """
+    f_clamped = frequencies(n_elements, length_m, EI, mass_per_m, 1)[0]
+    pivot = 3.0 * EI / length_m
+    rows = []
+    for k in stiffnesses:
+        f = frequencies(n_elements, length_m, EI, mass_per_m, 1,
+                        root_spring_nm_per_rad=k)[0]
+        predicted = f_clamped / math.sqrt(1.0 + 3.0 * EI / (k * length_m))
+        rows.append({"k_nm_per_rad": k, "k_over_pivot": k / pivot, "f_hz": f,
+                     "ratio": f / f_clamped, "predicted_ratio": predicted / f_clamped})
+    return {"f_clamped_hz": f_clamped, "pivot_nm_per_rad": pivot, "rows": rows}
+
+
+def root_spring_markdown(rep):
+    lines = ["| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form |",
+             "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rep["rows"]:
+        lines.append("| %.0f N m/rad | %.2fx | %.1f Hz | %.2f | %.2f |" % (
+            r["k_nm_per_rad"], r["k_over_pivot"], r["f_hz"], r["ratio"], r["predicted_ratio"]))
+    return "\n".join(lines)
 
 
 def depth_sweep(length_m: float, width_m: float, density: float, E_pa: float,
