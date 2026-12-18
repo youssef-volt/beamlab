@@ -326,6 +326,72 @@ def payload_sweep(length_m: float, EI: float, mass_per_m: float, payload_mass_kg
     return rows
 
 
+def first_mode_shape(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+                     support: str = "cantilever"):
+    """Nodal deflections of the first mode, normalised to a unit tip, and the nodal x."""
+    K, M = assemble(n_elements, length_m, EI, mass_per_m)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(K.shape[0]) if d not in fixed]
+    Kf = K[np.ix_(free, free)]
+    Mf = M[np.ix_(free, free)]
+    Lc = np.linalg.cholesky(Mf)
+    A = np.linalg.solve(Lc, np.linalg.solve(Lc, Kf).T)
+    A = 0.5 * (A + A.T)
+    w2, vecs = np.linalg.eigh(A)
+    shape = np.zeros(K.shape[0])
+    shape[free] = np.linalg.solve(Lc.T, vecs[:, 0])
+    deflections = shape[0::2]
+    peak = np.max(np.abs(deflections))
+    if peak > 0:
+        deflections = deflections / peak
+    return np.linspace(0.0, length_m, n_elements + 1), deflections
+
+
+def shear_parameter(length_m: float, EI: float, mass_per_m: float, n_elements: int = 64,
+                    support: str = "cantilever"):
+    """The Rayleigh quotient's curvature term, S = int w''^2 dx / int w^2 dx, for the first mode.
+
+    This is what a shear-flexible beam is penalised by: with the Euler-Bernoulli mode shape held
+    fixed, the Timoshenko frequency is ``w_T^2 = w_EB^2 / (1 + (EI / (k G A)) S)``, so S is the only
+    thing the mode shape contributes and the material supplies the rest.
+    """
+    x, w = first_mode_shape(n_elements, length_m, EI, mass_per_m, support)
+    dx = x[1] - x[0]
+    w2 = np.gradient(np.gradient(w, dx), dx)
+    curvature = float(np.trapezoid(w2 * w2, x)) if hasattr(np, "trapezoid") else float(np.trapz(w2 * w2, x))
+    amplitude = float(np.trapezoid(w * w, x)) if hasattr(np, "trapezoid") else float(np.trapz(w * w, x))
+    return curvature / amplitude
+
+
+def timoshenko_frequency(length_m: float, EI: float, mass_per_m: float, E_pa: float,
+                         nu: float = 0.33, k_shear: float = 5.0 / 6.0, area_m2: float = 1.0,
+                         n_elements: int = 64):
+    """First frequency with the shear-flexibility correction, beside the Euler-Bernoulli one."""
+    G = E_pa / (2.0 * (1.0 + nu))
+    shear = EI / (k_shear * G * area_m2)
+    S = shear_parameter(length_m, EI, mass_per_m, n_elements)
+    f_eb = frequencies(n_elements, length_m, EI, mass_per_m, 1)[0]
+    return {"f_eb_hz": f_eb, "f_timoshenko_hz": f_eb / math.sqrt(1.0 + shear * S),
+            "drop_pct": 100.0 * (1.0 - 1.0 / math.sqrt(1.0 + shear * S)),
+            "shear_parameter": S, "shear_flexibility": shear}
+
+
+def depth_sweep(length_m: float, width_m: float, density: float, E_pa: float,
+                depths_m=(0.008, 0.012, 0.020, 0.030, 0.040, 0.060), nu: float = 0.33):
+    """First frequency against the section depth: Euler-Bernoulli and the shear-corrected one."""
+    rows = []
+    for depth in depths_m:
+        area = width_m * depth
+        inertia = width_m * depth ** 3 / 12.0
+        EI = E_pa * inertia
+        mass_per_m = density * area
+        out = timoshenko_frequency(length_m, EI, mass_per_m, E_pa, nu=nu, area_m2=area)
+        rows.append({"depth_m": depth, "depth_over_length": depth / length_m,
+                     "f_eb_hz": out["f_eb_hz"], "f_timoshenko_hz": out["f_timoshenko_hz"],
+                     "drop_pct": out["drop_pct"]})
+    return rows
+
+
 def exact_tip_deflection(length_m: float, EI: float, load_n: float) -> float:
     """PL^3 / 3EI, the cantilever tip deflection the element model should reproduce exactly."""
     return load_n * length_m ** 3 / (3.0 * EI)

@@ -226,6 +226,40 @@ The Limits entry is corrected to say this, and to keep the part that was right: 
 the middle or a load that is not a polynomial in the element still make the answer approximate
 everywhere, not just between nodes.
 
+## What shear deformation costs, at the depth this bracket actually is
+
+The Limits say Euler-Bernoulli is wrong for a stubby beam, that the rule of thumb is a depth under a
+tenth of the length, and that at 12 mm on a 250 mm beam this repository is at that edge. The edge is
+worth pricing. `timoshenko_frequency` holds the Euler-Bernoulli mode shape and adds the shear energy
+to the Rayleigh quotient, `w_T^2 = w_EB^2 / (1 + (EI / k G A) S)` with `S = int w''^2 / int w^2` taken
+from the element model's own first mode, `k = 5/6` and `G = E / 2(1 + nu)`:
+
+```bash
+python3 -m beamlab shear
+```
+```
+| depth | depth / length | Euler-Bernoulli | with shear | drop |
+| ---: | ---: | ---: | ---: | ---: |
+| 8.0 mm | 0.032 | 104.53 Hz | 101.95 Hz | 2.46% |
+| 12.0 mm | 0.048 | 156.79 Hz | 148.48 Hz | 5.30% |
+| 20.0 mm | 0.080 | 261.32 Hz | 227.47 Hz | 12.95% |
+| 30.0 mm | 0.120 | 391.98 Hz | 298.92 Hz | 23.74% |
+| 40.0 mm | 0.160 | 522.64 Hz | 346.19 Hz | 33.76% |
+| 60.0 mm | 0.240 | 783.96 Hz | 398.09 Hz | 49.22% |
+```
+
+So the rule of thumb is conservative rather than tight: at 12 mm of depth the first mode is 5.3% lower
+than Euler-Bernoulli says, at the tenth-of-the-length line (25 mm) it is 18%, and by 40 mm a
+third of the frequency is shear. A bracket designed on the Euler-Bernoulli number is on the stiff side
+of the truth, which is the safe direction for a first mode and the wrong direction for anyone who
+cares about the mass the mode implies.
+
+Two honest caveats. The estimate holds the Euler-Bernoulli shape fixed, which makes the correction an
+upper bound: a mode that is genuinely shear-flexible leans towards a straighter shape and the true
+Timoshenko frequency is a little higher than this. And it is a correction to the first mode only -
+rotary inertia, which is the other half of Timoshenko, is still absent and matters more at higher
+modes.
+
 ## Method
 
 Each element has two nodes and two degrees of freedom per node, deflection and slope, with the cubic
@@ -241,9 +275,12 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
 
 ## Limits
 
-- **Euler-Bernoulli only.** Shear deformation and rotary inertia are absent, which is fine for a
-  slender bracket and wrong for a stubby one: the rule of thumb is that the depth has to stay under
-  about a tenth of the length, and at 12 mm of depth on a 250 mm beam this repository is at that edge.
+- **Euler-Bernoulli only, and the shear cost is now measured.** Rotary inertia is absent and shear
+  deformation is absent from the element model; the section above adds shear back as a Rayleigh
+  correction and prices it: 5.3% of the first mode at 12 mm of depth on a 250 mm beam, 18% at the
+  tenth-of-the-length line, a third at 40 mm. That correction holds the Euler-Bernoulli shape fixed,
+  so it is an upper bound, and rotary inertia - the other half of Timoshenko, and the half that
+  matters more at higher modes - is still not modelled.
 - **Uniform sections, one material.** Every element in a run has the same section and the same
   modulus. A tapered bracket, a bolted joint or two materials in one beam all need element-level
   properties this package does not thread through.
@@ -284,7 +321,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 46 checks
+python3 tests/test_beamlab.py     # 49 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

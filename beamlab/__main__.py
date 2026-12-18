@@ -135,6 +135,27 @@ def cmd_udl(args):
     return rows
 
 
+def cmd_shear(args):
+    """First frequency against section depth: Euler-Bernoulli and the shear-corrected one."""
+    rows = beam.depth_sweep(args.length, args.width, args.density, args.modulus)
+    print("| depth | depth / length | Euler-Bernoulli | with shear | drop |")
+    print("| ---: | ---: | ---: | ---: | ---: |")
+    for r in rows:
+        print("| %.1f mm | %.3f | %.2f Hz | %.2f Hz | %.2f%% |" % (
+            1000.0 * r["depth_m"], r["depth_over_length"], r["f_eb_hz"], r["f_timoshenko_hz"],
+            r["drop_pct"]))
+    print("")
+    at12 = min(rows, key=lambda r: abs(r["depth_m"] - 0.012))
+    print(textwrap.fill(
+        "The shear correction holds the Euler-Bernoulli shape fixed, so it is an upper bound on the "
+        "correction. At %.0f mm of depth on a %.0f mm beam the first mode is %.1f%% lower than "
+        "Euler-Bernoulli says, and at %.0f mm it is %.0f%% - which is what the rule of thumb about a "
+        "tenth of the length is buying."
+        % (1000.0 * at12["depth_m"], 1000.0 * args.length, at12["drop_pct"],
+           1000.0 * rows[-1]["depth_m"], rows[-1]["drop_pct"]), width=92))
+    return rows
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -244,6 +265,13 @@ def build_parser():
     u.add_argument("--out", default="results")
     u.add_argument("--json", action="store_true")
     u.set_defaults(func=cmd_udl)
+
+    sh = sub.add_parser("shear", help="what shear deformation costs the first mode, against depth")
+    sh.add_argument("--length", type=float, default=0.250)
+    sh.add_argument("--width", type=float, default=0.030)
+    sh.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
+    sh.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    sh.set_defaults(func=cmd_shear)
     return p
 
 

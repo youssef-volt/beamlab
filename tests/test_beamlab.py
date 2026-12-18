@@ -217,6 +217,18 @@ _readme_udl = (pathlib.Path(__file__).resolve().parent.parent / "README.md").rea
 check("the README quotes the distributed load table",
       "| 1 | 8.190440e-05 m | 8.190440e-05 m | -1.7e-14% | -5.88% |" in _readme_udl)
 
+# shear deformation: a Rayleigh correction that grows with depth and never raises the frequency
+_shear = beam.depth_sweep(0.250, 0.030, 2700.0, 69.0e9)
+check("the shear correction lowers the first mode at every depth",
+      all(r["f_timoshenko_hz"] < r["f_eb_hz"] for r in _shear),
+      [(round(r["depth_m"], 3), round(r["drop_pct"], 2)) for r in _shear])
+check("and it grows with depth, monotonically",
+      all(a["drop_pct"] < b["drop_pct"] for a, b in zip(_shear, _shear[1:])),
+      [round(r["drop_pct"], 2) for r in _shear])
+_readme_shear = (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text()
+check("the README quotes the shear table at 12 mm",
+      "| 12.0 mm | 0.048 | 156.79 Hz | 148.48 Hz | 5.30% |" in _readme_shear)
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
