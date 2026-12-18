@@ -35,12 +35,19 @@ def element_mass(mass_per_m: float, L: float) -> np.ndarray:
 
 
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
-             tip_mass_kg: float = 0.0):
+             tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
+             payload_node: int | None = None):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
     freedom of the last node and nothing else, which is what a motor or a payload bolted to the end
     of a bracket looks like to a first mode.
+
+    ``payload_mass_kg`` is a point mass somewhere inside the span, added to the transverse degree of
+    freedom of ``payload_node``. It has to land on a node, which is why it is given as a node index
+    rather than a length: a lumped mass between two nodes is an approximation of its own, and the
+    payload section measures what a mesh that puts a node under the payload does against the two
+    cases that do have a closed form.
     """
     if n_elements < 1:
         raise ValueError("a beam needs at least one element")
@@ -58,6 +65,12 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
                 M[dofs[a], dofs[b]] += me[a, b]
     if tip_mass_kg:
         M[2 * n_elements, 2 * n_elements] += tip_mass_kg
+    if payload_mass_kg:
+        if payload_node is None:
+            raise ValueError("a payload mass needs the node it sits on")
+        if not 0 <= int(payload_node) <= n_elements:
+            raise ValueError("the payload node is outside the beam")
+        M[2 * int(payload_node), 2 * int(payload_node)] += payload_mass_kg
     return K, M
 
 
@@ -97,9 +110,11 @@ def static_tip_load(n_elements: int, length_m: float, EI: float, mass_per_m: flo
 
 
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
-                support: str = "cantilever", tip_mass_kg: float = 0.0):
+                support: str = "cantilever", tip_mass_kg: float = 0.0,
+                payload_mass_kg: float = 0.0, payload_node: int | None = None):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column."""
-    K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg)
+    K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
+                    payload_node)
     fixed = fixed_dofs(n_elements, support)
     free = [d for d in range(K.shape[0]) if d not in fixed]
     Kf = K[np.ix_(free, free)]
@@ -192,6 +207,36 @@ def tip_mass_sweep(length_m: float, EI: float, mass_per_m: float,
                      "f1_4el_hz": float(coarse), "exact_hz": float(exact),
                      "error_pct": float(100.0 * (f1 - exact) / exact),
                      "error_4el_pct": float(100.0 * (coarse - exact) / exact)})
+    return rows
+
+
+def payload_sweep(length_m: float, EI: float, mass_per_m: float, payload_mass_kg: float,
+                  positions=(0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
+                  n_elements: int = 20, fine: int = 40):
+    """First mode with the same payload moved along the span, against the two cases with a closed form.
+
+    A payload is placed on a node of a ``n_elements`` mesh, so the positions are the fractions k/n
+    that land on one. The row at the free end has to reproduce the tip-mass closed form and the row at
+    the root has to be the bare beam, which is what makes the middle rows trustworthy: they are the
+    same assembly, with the mass in a different place.
+    """
+    rows = []
+    bare = exact_frequencies(length_m, EI, mass_per_m, "cantilever", 1)[0]
+    for frac in positions:
+        node = int(round(frac * n_elements))
+        frac = node / n_elements
+        f1 = frequencies(n_elements, length_m, EI, mass_per_m, 1, "cantilever",
+                         payload_mass_kg=payload_mass_kg, payload_node=node)[0]
+        f1_fine = frequencies(fine, length_m, EI, mass_per_m, 1, "cantilever",
+                              payload_mass_kg=payload_mass_kg,
+                              payload_node=int(round(frac * fine)))[0]
+        exact = None
+        if node == n_elements:
+            exact = exact_tip_mass_frequencies(length_m, EI, mass_per_m, payload_mass_kg, 1)[0]
+        rows.append({"position_frac": float(frac), "f1_hz": float(f1), "f1_fine_hz": float(f1_fine),
+                     "bare_hz": float(bare), "exact_hz": None if exact is None else float(exact),
+                     "drop_pct": float(100.0 * (bare - f1) / bare),
+                     "mesh_gap_pct": float(100.0 * (f1_fine - f1) / f1)})
     return rows
 
 

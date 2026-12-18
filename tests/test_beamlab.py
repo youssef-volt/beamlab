@@ -1,6 +1,7 @@
 """Tests that run without pytest: python3 tests/test_beamlab.py"""
 import math
 import os
+import pathlib
 import re
 import sys
 
@@ -175,7 +176,6 @@ def test_the_readme_quotes_the_tip_mass_table():
           "%.1f Hz to %.1f Hz" % (zero["exact_hz"], one["exact_hz"]) in text, one)
 
 
-print("all %d checks passed" % ran[0])
 
 test_a_tip_mass_matches_the_closed_form()
 test_a_zero_tip_mass_is_the_plain_cantilever()
@@ -183,7 +183,29 @@ test_more_tip_mass_is_a_lower_first_mode()
 test_the_readme_quotes_the_tip_mass_table()
 
 stated = re.search(r"#\s*(\d+) checks", readme)
+# a payload inside the span: validated by the two cases that do have a closed form
+_pay_len, _pay_EI, _pay_m = 0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0, 2700.0 * 0.030 * 0.012
+_pay = beam.payload_sweep(_pay_len, _pay_EI, _pay_m, 0.5)
+check("a payload at the free end reproduces the tip-mass closed form",
+      abs(_pay[-1]["f1_hz"] - _pay[-1]["exact_hz"]) / _pay[-1]["exact_hz"] < 1e-4,
+      (_pay[-1]["f1_hz"], _pay[-1]["exact_hz"]))
+check("a payload at the clamped root changes nothing",
+      abs(_pay[0]["f1_hz"] - _pay[0]["bare_hz"]) / _pay[0]["bare_hz"] < 1e-6, _pay[0]["f1_hz"])
+check("moving the payload outwards only ever costs frequency",
+      all(a["f1_hz"] >= b["f1_hz"] for a, b in zip(_pay, _pay[1:])),
+      [(r["position_frac"], round(r["f1_hz"], 2)) for r in _pay])
+check("the payload sweep does not depend on the mesh",
+      max(abs(r["mesh_gap_pct"]) for r in _pay) < 1e-3,
+      max(abs(r["mesh_gap_pct"]) for r in _pay))
+_readme_pay = (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text()
+check("the README quotes the payload table",
+      all(("| %.2f L | %.2f Hz |" % (r["position_frac"], r["f1_hz"])) in _readme_pay for r in _pay),
+      [r["position_frac"] for r in _pay
+       if ("| %.2f L | %.2f Hz |" % (r["position_frac"], r["f1_hz"])) not in _readme_pay])
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
       "readme says %s, this run counts %d" % (stated.group(1) if stated else "nothing", total))
+
+print("all %d checks passed" % ran[0])

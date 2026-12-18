@@ -157,6 +157,45 @@ built. The second is that the tip mass makes the model easier rather than harder
 towards the linear shape a cubic element can hold exactly. The mesh converges from above in every
 row, at the fourth order the empty beam already showed.
 
+## A mass somewhere in the span
+
+The tip is the case with a closed form, and it is also the expensive one. `payload` puts the same mass
+on a node anywhere along the span and moves it outwards, and the two ends of the sweep are the check:
+at the root the mass must change nothing, and at the free end the element model must land on the
+tip-mass transcendental.
+
+```bash
+python3 -m beamlab payload --payload-mass 0.5
+```
+```
+| payload position | first mode, 20 elements | first mode, 40 elements | bare beam | drop | mesh gap | closed form |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.00 L | 156.79 Hz | 156.79 Hz | 156.79 Hz | -0.0% | -4.59e-06% | - |
+| 0.10 L | 156.61 Hz | 156.61 Hz | 156.79 Hz | 0.1% | -5.03e-06% | - |
+| 0.20 L | 154.14 Hz | 154.14 Hz | 156.79 Hz | 1.7% | -5.13e-06% | - |
+| 0.30 L | 145.32 Hz | 145.32 Hz | 156.79 Hz | 7.3% | -4.57e-06% | - |
+| 0.40 L | 129.32 Hz | 129.32 Hz | 156.79 Hz | 17.5% | -3.90e-06% | - |
+| 0.50 L | 110.73 Hz | 110.73 Hz | 156.79 Hz | 29.4% | -2.02e-06% | - |
+| 0.60 L | 93.65 Hz | 93.65 Hz | 156.79 Hz | 40.3% | 2.16e-07% | - |
+| 0.70 L | 79.40 Hz | 79.40 Hz | 156.79 Hz | 49.4% | -1.25e-06% | - |
+| 0.80 L | 67.85 Hz | 67.85 Hz | 156.79 Hz | 56.7% | 4.60e-07% | - |
+| 0.90 L | 58.54 Hz | 58.54 Hz | 156.79 Hz | 62.7% | 6.47e-08% | - |
+| 1.00 L | 51.00 Hz | 51.00 Hz | 156.79 Hz | 67.5% | 8.06e-08% | 51.00 Hz |
+```
+
+A 0.5 kg payload is 28% of this bracket's own mass and costs 0.1% of the first mode at a tenth of the
+span, 29% at mid-span and 67% at the free end. That is the mode shape, not the mass: a cantilever's
+first mode barely moves near the root, so a payload bolted there is almost free and the same payload
+on the end is the most expensive place it can go. A bracket designed with the payload assumed at the
+tip is conservative against one that puts it at the root, and the table is the size of that
+difference rather than an argument about it.
+
+The middle rows have no closed form - a mass at an interior point splits the beam into two segments
+and the transcendental becomes an eight-by-eight determinant - so the mesh is what carries them, and
+the two end rows are what validate the mesh: the tip row reproduces the transcendental at 51.00
+against 51.00 Hz, and the root row reproduces the bare beam. Twenty and forty elements agree to a
+part in ten million in every row, so the discretisation is not what is being read in the middle.
+
 ## Method
 
 Each element has two nodes and two degrees of freedom per node, deflection and slope, with the cubic
@@ -186,8 +225,12 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
 - **The tip mass is a point mass with no rotary inertia.** `tip_mass` adds a mass at the free end and
   nothing else: no offset of the payload's centre of mass above or below the neutral axis, no
   rotational inertia about its own centre, no bolt compliance between it and the beam. A real motor
-  hangs off the end with all three, and each of them moves the mode again. There is still no payload
-  anywhere but at the tip: a mass in the middle of the span needs a node there and is not modelled.
+  hangs off the end with all three, and each of them moves the mode again. A payload can also sit on any
+  node along the span (`payload`), and it is still one lumped mass: no rotary inertia, no offset of
+  its centre of mass above the neutral axis, no bolt compliance. The closed form covers only the tip,
+  so an interior payload is an element-model answer validated by the two ends of that sweep rather
+  than by a transcendental of its own, and a payload between two nodes is carried by the nearer one -
+  the mesh has to put a node under it.
 - **The exactness claim is narrow on purpose.** It holds for a uniform beam with a nodal load. A
   distributed load, a taper or a support in the middle all make the static answer approximate, and the
   frequencies are approximate in every case.
@@ -208,7 +251,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 38 checks
+python3 tests/test_beamlab.py     # 43 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

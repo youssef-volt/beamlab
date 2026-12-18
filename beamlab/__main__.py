@@ -77,6 +77,37 @@ def cmd_tipmass(args):
     return rows
 
 
+def cmd_payload(args):
+    """The same payload moved along the span, against the two cases that have a closed form."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.payload_sweep(args.length, EI, sec["mass_per_m"], args.payload_mass)
+    print("| payload position | first mode, 20 elements | first mode, 40 elements | bare beam |"
+          " drop | mesh gap | closed form |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    for r in rows:
+        exact = "%.2f Hz" % r["exact_hz"] if r["exact_hz"] else "-"
+        print("| %.2f L | %.2f Hz | %.2f Hz | %.2f Hz | %.1f%% | %.2e%% | %s |"
+              % (r["position_frac"], r["f1_hz"], r["f1_fine_hz"], r["bare_hz"], r["drop_pct"],
+                 r["mesh_gap_pct"], exact))
+    print("")
+    tip = rows[-1]
+    mid = next(r for r in rows if abs(r["position_frac"] - 0.5) < 1e-9)
+    print(textwrap.fill(
+        "A payload at the free end is the case the closed form covers, and the element model lands "
+        "on it at %.2f Hz against %.2f Hz. Moving the same mass to mid-span costs %.1f%% of the "
+        "first mode instead of %.1f%%, which is the shape of the mode rather than the size of the "
+        "mass: the first mode of a cantilever moves most at the tip, so a payload there is the most "
+        "expensive place to put it and the root is the cheapest."
+        % (tip["f1_hz"], tip["exact_hz"], mid["drop_pct"], tip["drop_pct"]), width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "payload.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "payload_mass_kg": args.payload_mass,
+                       "rows": rows}, fh, indent=1)
+    return rows
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -164,6 +195,17 @@ def build_parser():
     t.add_argument("--out", default="results")
     t.add_argument("--json", action="store_true")
     t.set_defaults(func=cmd_tipmass)
+
+    pl = sub.add_parser("payload", help="the same payload moved along the span")
+    pl.add_argument("--length", type=float, default=0.250)
+    pl.add_argument("--width", type=float, default=0.030)
+    pl.add_argument("--thickness", type=float, default=0.012)
+    pl.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
+    pl.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    pl.add_argument("--payload-mass", type=float, default=0.5, help="payload mass, kg")
+    pl.add_argument("--out", default="results")
+    pl.add_argument("--json", action="store_true")
+    pl.set_defaults(func=cmd_payload)
     return p
 
 
