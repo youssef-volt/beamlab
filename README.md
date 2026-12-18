@@ -323,8 +323,16 @@ Dunkerley-style bound, and this is where it stops being a good one.
 The Limits say Euler-Bernoulli is wrong for a stubby beam, that the rule of thumb is a depth under a
 tenth of the length, and that at 12 mm on a 250 mm beam this repository is at that edge. The edge is
 worth pricing. `timoshenko_frequency` holds the Euler-Bernoulli mode shape and adds the shear energy
-to the Rayleigh quotient, `w_T^2 = w_EB^2 / (1 + (EI / k G A) S)` with `S = int w''^2 / int w^2` taken
-from the element model's own first mode, `k = 5/6` and `G = E / 2(1 + nu)`:
+to the Rayleigh quotient, `w_T^2 = w_EB^2 / (1 + (EI / k G A) S)` with `S = int (w''')^2 / int (w'')^2`
+taken from the element model's own first mode, `k = 5/6` and `G = E / 2(1 + nu)`.
+
+That quotient is the shear one, and this section used the curvature quotient `int (w'')^2 / int w^2`
+until 19 December. The two differ by (beta/L)^2 - 6.3 times on this bracket's first mode, 158 on a
+simply supported one - because the shear force is `V = -EI w'''` and the energy it carries is
+`int (EI w''')^2 / (k G A) dx`, not `int (EI w'')^2 / (k G A) dx`. The curvature quotient has units of
+1/m^4 where the term it multiplies needs 1/m^2, so every shear drop this section printed was that far
+too large, and the paragraph below it claimed a third of the first mode was shear at 40 mm when it is
+under a tenth. The table is regenerated from the corrected quotient:
 
 ```bash
 python3 -m beamlab shear
@@ -332,25 +340,84 @@ python3 -m beamlab shear
 ```
 | depth | depth / length | Euler-Bernoulli | with shear | drop |
 | ---: | ---: | ---: | ---: | ---: |
-| 8.0 mm | 0.032 | 104.53 Hz | 101.95 Hz | 2.46% |
-| 12.0 mm | 0.048 | 156.79 Hz | 148.48 Hz | 5.30% |
-| 20.0 mm | 0.080 | 261.32 Hz | 227.47 Hz | 12.95% |
-| 30.0 mm | 0.120 | 391.98 Hz | 298.92 Hz | 23.74% |
-| 40.0 mm | 0.160 | 522.64 Hz | 346.19 Hz | 33.76% |
-| 60.0 mm | 0.240 | 783.96 Hz | 398.09 Hz | 49.22% |
+| 8.0 mm | 0.032 | 104.53 Hz | 104.10 Hz | 0.40% |
+| 12.0 mm | 0.048 | 156.79 Hz | 155.37 Hz | 0.90% |
+| 20.0 mm | 0.080 | 261.32 Hz | 254.91 Hz | 2.45% |
+| 30.0 mm | 0.120 | 391.98 Hz | 371.28 Hz | 5.28% |
+| 40.0 mm | 0.160 | 522.64 Hz | 476.36 Hz | 8.85% |
+| 60.0 mm | 0.240 | 783.96 Hz | 649.17 Hz | 17.19% |
 ```
 
-So the rule of thumb is conservative rather than tight: at 12 mm of depth the first mode is 5.3% lower
-than Euler-Bernoulli says, at the tenth-of-the-length line (25 mm) it is 18%, and by 40 mm a
-third of the frequency is shear. A bracket designed on the Euler-Bernoulli number is on the stiff side
-of the truth, which is the safe direction for a first mode and the wrong direction for anyone who
-cares about the mass the mode implies.
+So the rule of thumb is conservative, and more so than this section used to claim: at 12 mm of depth
+the first mode is 0.90% lower than Euler-Bernoulli says, at the tenth-of-the-length line (25 mm) it is
+3.76%, at 40 mm it is 8.85%, and only by 60 mm does a sixth of the frequency go to shear. A bracket
+designed on the Euler-Bernoulli number is on the stiff side of the truth, which is the safe direction
+for a first mode and the wrong direction for anyone who cares about the mass the mode implies - but on
+this bracket's proportions that margin is a fraction of a percent, not a third.
 
-Two honest caveats. The estimate holds the Euler-Bernoulli shape fixed, which makes the correction an
-upper bound: a mode that is genuinely shear-flexible leans towards a straighter shape and the true
-Timoshenko frequency is a little higher than this. And it is a correction to the first mode only -
-rotary inertia, which is the other half of Timoshenko, is still absent and matters more at higher
-modes.
+Two caveats, one of them now closed. The estimate holds the Euler-Bernoulli shape fixed, which makes
+the correction an upper bound: a mode that is genuinely shear-flexible leans towards a straighter
+shape and the true Timoshenko frequency is a little higher. That bound is measured rather than
+asserted in the next section, against a closed form. And rotary inertia, which was the other half of
+Timoshenko and was absent here, is in the eigenproblem now.
+
+## The other half of Timoshenko: rotary inertia, mode by mode
+
+A rotating cross-section carries kinetic energy in its own spin, and the consistent mass matrix in
+`assemble` left that out: it had `rho A` and not `rho I`. `element_mass_rotary` adds the second term
+on the same Hermite interpolation, so the slope degrees of freedom now carry mass of their own, and
+`assemble(..., rotary_per_m=...)` and `frequencies(..., rotary_per_m=...)` thread it through.
+
+The check is a closed form, not another model. A simply supported beam has an exact Timoshenko series,
+`w_n = (n pi/L)^2 sqrt(EI/(rho A)) / sqrt(1 + (n pi/L)^2 (I/A)(1 + E/(k G)))`, and dropping the
+`E/(k G)` term from it leaves the rotary-inertia-only answer, which is exact for the same support:
+
+```bash
+python3 -m beamlab rotary          # writes results/rotary.json
+```
+
+Against the rotary-only form the element model is exact - the worst of the eighteen runs is 0.000%,
+at every depth from 8 to 60 mm and every mode from 1 to 3 - so the mass matrix is the right one and
+not merely a plausible one. The tables below put it beside the Euler-Bernoulli answer, the shear
+correction, and the full Timoshenko series:
+
+<!-- rotary:start -->
+Mode 1, simply supported, first three columns from the element model and the last from the
+closed form:
+
+| Depth (mm) | d/L | Euler-Bernoulli (Hz) | + rotary inertia (Hz) | + shear (Hz) | Exact Timoshenko (Hz) | Rotary cost | Shear cost | Hybrid error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.032 | 293.4 | 293.3 | 292.9 | 292.9 | 0.0% | 0.1% | +0.0% |
+| 12 | 0.048 | 440.1 | 439.7 | 438.4 | 438.4 | 0.1% | 0.3% | +0.0% |
+| 20 | 0.080 | 733.5 | 731.6 | 725.9 | 725.6 | 0.3% | 0.8% | +0.0% |
+| 30 | 0.120 | 1100.3 | 1093.8 | 1074.7 | 1074.0 | 0.6% | 1.7% | +0.1% |
+| 40 | 0.160 | 1467.1 | 1451.9 | 1407.7 | 1406.3 | 1.0% | 3.0% | +0.1% |
+| 60 | 0.240 | 2200.6 | 2150.3 | 2010.9 | 2010.1 | 2.3% | 6.5% | +0.0% |
+
+Mode 3:
+
+| Depth (mm) | d/L | Euler-Bernoulli (Hz) | + rotary inertia (Hz) | + shear (Hz) | Exact Timoshenko (Hz) | Rotary cost | Shear cost | Hybrid error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.032 | 2640.7 | 2630.8 | 2601.3 | 2599.8 | 0.4% | 1.1% | +0.1% |
+| 12 | 0.048 | 3961.1 | 3927.7 | 3830.7 | 3826.7 | 0.8% | 2.5% | +0.1% |
+| 20 | 0.080 | 6601.8 | 6450.8 | 6035.1 | 6030.2 | 2.3% | 6.4% | +0.1% |
+| 30 | 0.120 | 9902.7 | 9413.7 | 8191.7 | 8232.8 | 4.9% | 13.0% | -0.5% |
+| 40 | 0.160 | 13203.7 | 12106.3 | 9661.9 | 9856.9 | 8.3% | 20.2% | -2.0% |
+| 60 | 0.240 | 19805.5 | 16583.3 | 10976.5 | 11862.9 | 16.3% | 33.8% | -7.5% |
+<!-- rotary:end -->
+
+Three things come out of that. Rotary inertia is the smaller half at low modes - 0.3% against the
+shear correction's 0.8% at 20 mm on the first mode - and the larger half at high ones: at 60 mm on
+mode 3 it is 16.3% where shear is 33.8%, and the two are not additive because they compete. And the
+hybrid - rotary inertia in the eigenproblem, the corrected shear correction on top - tracks the exact
+Timoshenko series to 0.1% up to 20 mm of depth at every mode, and then falls behind as the section gets
+deeper and the mode sharper: -0.26% at 40 mm on mode 2, -2.0% at 40 mm on mode 3, -7.5% at 60 mm on
+mode 3. That is the fixed-shape upper bound turning into an error, and past it the honest answer is a
+shear-flexible element rather than a correction to a shape that is no longer close.
+
+What it means for a bracket: at 12 mm of depth, which is where this one sits, rotary inertia and shear
+together take 0.4% off the first mode and 3.3% off the third. The Euler-Bernoulli number is fine at
+this section and the reason to move off it is mass, not shear.
 
 ## Method
 
@@ -367,12 +434,16 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
 
 ## Limits
 
-- **Euler-Bernoulli only, and the shear cost is now measured.** Rotary inertia is absent and shear
-  deformation is absent from the element model; the section above adds shear back as a Rayleigh
-  correction and prices it: 5.3% of the first mode at 12 mm of depth on a 250 mm beam, 18% at the
-  tenth-of-the-length line, a third at 40 mm. That correction holds the Euler-Bernoulli shape fixed,
-  so it is an upper bound, and rotary inertia - the other half of Timoshenko, and the half that
-  matters more at higher modes - is still not modelled.
+- **Both halves of Timoshenko are in, and both are measured.** Shear deformation is still not in the
+  element model: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
+  and prices it, and that correction used the curvature quotient instead of the shear one until 19
+  December, which made every drop it printed 6.3 times too large on this bracket. Corrected, shear
+  costs 0.90% of the first mode at 12 mm of depth on a 250 mm beam, 3.76% at the tenth-of-the-length
+  line and 17% at 60 mm. Rotary inertia is in the element mass matrix (`rotary_per_m`), exact against
+  the closed form for a simply supported beam, and the two together track the full Timoshenko series
+  to 0.1% at modes 1 and 2. What is still missing is a shear-flexible element: past 40 mm of depth at
+  mode 3 the fixed-shape correction is 2% low and at 60 mm 7.5% low, which is where a real Timoshenko
+  element would be needed rather than a correction.
 - **Sections can change element by element, materials cannot.** `assemble_stepped` takes an EI and a
   mass per metre for each element, checked against the closed form for a stepped cantilever to 3e-12,
   and the section above prices a taper: at the sharpest tip it is 1.8 times more flexible than the
@@ -417,11 +488,14 @@ python3 -m beamlab bracket --json
 # 3. a mass on the free end, against the transcendental equation
 python3 -m beamlab tipmass --json
 
+# 3b. rotary inertia, mode by mode, against the Timoshenko closed forms
+python3 -m beamlab rotary
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 60 checks
+python3 tests/test_beamlab.py     # 67 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

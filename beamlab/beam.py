@@ -34,9 +34,29 @@ def element_mass(mass_per_m: float, L: float) -> np.ndarray:
     ])
 
 
+def element_mass_rotary(rotary_per_m: float, L: float) -> np.ndarray:
+    """The rotary-inertia part of the consistent mass matrix, for one element.
+
+    A rotating cross-section carries kinetic energy in its own spin as well as in its translation,
+    and the Euler-Bernoulli mass matrix above leaves that out. The term is the same Hermite
+    interpolation applied to the section rotation, integrated: ``rotary_per_m`` is rho*I, the mass
+    moment of inertia per unit length, so the entries that couple the slope degrees of freedom come
+    out in kg m^2 and the ones that couple a deflection to a slope in kg m.
+
+    This is the other half of Timoshenko. The shear half is still the Rayleigh correction further
+    down, which holds the Euler-Bernoulli shape fixed; this half is in the eigenproblem itself.
+    """
+    return rotary_per_m / (30.0 * L) * np.array([
+        [36.0, 3.0 * L, -36.0, 3.0 * L],
+        [3.0 * L, 4.0 * L * L, -3.0 * L, -1.0 * L * L],
+        [-36.0, -3.0 * L, 36.0, -3.0 * L],
+        [3.0 * L, -1.0 * L * L, -3.0 * L, 4.0 * L * L],
+    ])
+
+
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
-             payload_node: int | None = None):
+             payload_node: int | None = None, rotary_per_m: float = 0.0):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -57,6 +77,8 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
     M = np.zeros((ndof, ndof))
     ke = element_stiffness(EI, L)
     me = element_mass(mass_per_m, L)
+    if rotary_per_m:
+        me = me + element_mass_rotary(rotary_per_m, L)
     for e in range(n_elements):
         dofs = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
         for a in range(4):
@@ -244,7 +266,8 @@ def udl_field_error(length_m: float, EI: float, mass_per_m: float, w_n_per_m: fl
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
-                root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0):
+                root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
+                rotary_per_m: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -252,7 +275,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     clamp every other table uses.
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
-                    payload_node)
+                    payload_node, rotary_per_m)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):
@@ -414,18 +437,34 @@ def first_mode_shape(n_elements: int, length_m: float, EI: float, mass_per_m: fl
 
 def shear_parameter(length_m: float, EI: float, mass_per_m: float, n_elements: int = 64,
                     support: str = "cantilever"):
-    """The Rayleigh quotient's curvature term, S = int w''^2 dx / int w^2 dx, for the first mode.
+    """The Rayleigh quotient's shear term, S = int(w3^2) dx / int(w2^2) dx, for the first mode.
 
-    This is what a shear-flexible beam is penalised by: with the Euler-Bernoulli mode shape held
-    fixed, the Timoshenko frequency is ``w_T^2 = w_EB^2 / (1 + (EI / (k G A)) S)``, so S is the only
-    thing the mode shape contributes and the material supplies the rest.
+    With the Euler-Bernoulli mode shape held fixed, the Timoshenko frequency is
+    ``w_T^2 = w_EB^2 / (1 + (EI / (k G A)) S)``, so S is the only thing the mode shape contributes.
+
+    S is the quotient of the shear energy's integrand over the bending one. The shear force is
+    ``V = -EI w2'``, so the shear energy is ``int (EI w2')^2 / (k G A) dx`` against a bending energy
+    of ``int EI w2^2 dx``: the two powers are the third derivative and the second, which is why S
+    comes out in 1/m^2 and multiplies ``EI/(k G A)``, in m^2, to something dimensionless.
+
+    This repository shipped ``int w2^2 / int w^2`` here - the curvature quotient, not the shear one.
+    That has units of 1/m^4 and is larger by (beta/L)^2: 6.3 times on this bracket's first mode and
+    158 times on a simply supported one, so the shear drops it printed were that far too large. The
+    shear section of the README carries the corrected numbers, and the closed-form Timoshenko
+    frequency for a simply supported beam is what the correction is now checked against.
     """
     x, w = first_mode_shape(n_elements, length_m, EI, mass_per_m, support)
+    return shear_quotient(x, w)
+
+
+def shear_quotient(x, w) -> float:
+    """S = int(w3^2) dx / int(w2^2) dx for one mode shape: what a fixed shape costs in shear."""
     dx = x[1] - x[0]
     w2 = np.gradient(np.gradient(w, dx), dx)
-    curvature = float(np.trapezoid(w2 * w2, x)) if hasattr(np, "trapezoid") else float(np.trapz(w2 * w2, x))
-    amplitude = float(np.trapezoid(w * w, x)) if hasattr(np, "trapezoid") else float(np.trapz(w * w, x))
-    return curvature / amplitude
+    w3 = np.gradient(w2, dx)
+    shear = float(np.trapezoid(w3 * w3, x)) if hasattr(np, "trapezoid") else float(np.trapz(w3 * w3, x))
+    bending = float(np.trapezoid(w2 * w2, x)) if hasattr(np, "trapezoid") else float(np.trapz(w2 * w2, x))
+    return shear / bending
 
 
 def timoshenko_frequency(length_m: float, EI: float, mass_per_m: float, E_pa: float,
@@ -660,3 +699,127 @@ def equal_mass_sweep(target_mass_kg: float, length_m: float, depths, load_n: flo
                      "tip_deflection_m": exact_tip_deflection(length_m, EI, load_n),
                      "f1_hz": exact_frequencies(length_m, EI, sec["mass_per_m"], "cantilever", 1)[0]})
     return rows
+
+
+# --------------------------------------------------------------------------
+# rotary inertia: the other half of Timoshenko, in the eigenproblem
+# --------------------------------------------------------------------------
+
+def mode_shapes(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+                n_modes: int = 3, support: str = "simply_supported",
+                rotary_per_m: float = 0.0):
+    """Nodal deflections of the first ``n_modes`` modes, and the nodal x."""
+    K, M = assemble(n_elements, length_m, EI, mass_per_m, rotary_per_m=rotary_per_m)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(K.shape[0]) if d not in fixed]
+    Kf = K[np.ix_(free, free)]
+    Mf = M[np.ix_(free, free)]
+    # the same Cholesky reduction `frequencies` uses: eigh needs a symmetric matrix, and
+    # M^-1 K is not one - a naive solve here returns eigenvectors that are not the modes
+    Lc = np.linalg.cholesky(Mf)
+    A = np.linalg.solve(Lc, np.linalg.solve(Lc, Kf).T)
+    A = 0.5 * (A + A.T)
+    w2, vecs = np.linalg.eigh(A)
+    order = np.argsort(w2)[:n_modes]
+    x = np.linspace(0.0, length_m, n_elements + 1)
+    shapes = []
+    for k in order:
+        full = np.zeros(K.shape[0])
+        full[free] = np.linalg.solve(Lc.T, vecs[:, k])
+        w = full[0::2]
+        shapes.append(w / (np.max(np.abs(w)) or 1.0))
+    return x, shapes
+
+
+def exact_rotary_frequencies(length_m: float, EI: float, mass_per_m: float,
+                             rotary_per_m: float, n_modes: int = 3):
+    """Simply supported, rotary inertia only, every mode in closed form.
+
+    ``w_n = (n pi / L)^2 sqrt(EI / (rho A)) / sqrt(1 + (n pi / L)^2 I / A)``, which is the
+    Euler-Bernoulli series with the rotary-inertia term in the denominator. It is exact for a simply
+    supported beam, so it is a check on the element mass matrix and not a reference answer of the
+    same kind as the model.
+    """
+    i_over_a = rotary_per_m / mass_per_m
+    out = []
+    for n in range(1, n_modes + 1):
+        r = n * math.pi / length_m
+        w = r * r * math.sqrt(EI / mass_per_m) / math.sqrt(1.0 + r * r * i_over_a)
+        out.append(w / (2.0 * math.pi))
+    return out
+
+
+def exact_timoshenko_frequencies(length_m: float, EI: float, mass_per_m: float,
+                                 rotary_per_m: float, E_pa: float, nu: float = 0.33,
+                                 k_shear: float = 5.0 / 6.0, n_modes: int = 3):
+    """Simply supported Timoshenko: rotary inertia and shear, both in closed form.
+
+    ``w_n = (n pi/L)^2 sqrt(EI/(rho A)) / sqrt(1 + (n pi/L)^2 (I/A) (1 + E/(k G)))``. This is the
+    full Timoshenko answer for that support, and the two halves the Limits used to call absent are
+    the two terms in the denominator.
+    """
+    G = E_pa / (2.0 * (1.0 + nu))
+    i_over_a = rotary_per_m / mass_per_m
+    out = []
+    for n in range(1, n_modes + 1):
+        r = n * math.pi / length_m
+        w = (r * r * math.sqrt(EI / mass_per_m)
+             / math.sqrt(1.0 + r * r * i_over_a * (1.0 + E_pa / (k_shear * G))))
+        out.append(w / (2.0 * math.pi))
+    return out
+
+
+def rotary_sweep(length_m: float, width_m: float, density: float, E_pa: float,
+                 depths_m=(0.008, 0.012, 0.020, 0.030, 0.040, 0.060), n_modes: int = 3,
+                 nu: float = 0.33, n_elements: int = 64, k_shear: float = 5.0 / 6.0):
+    """What rotary inertia costs, mode by mode, against the two closed forms.
+
+    Three models per mode: Euler-Bernoulli (what this package shipped), the same element with the
+    rotary-inertia mass matrix, and that plus the Rayleigh shear correction. Two closed forms: rotary
+    inertia alone, and full Timoshenko. The difference between the last two is the shear the
+    correction is guessing at.
+    """
+    rows = []
+    G = E_pa / (2.0 * (1.0 + nu))
+    for depth in depths_m:
+        area = width_m * depth
+        inertia = width_m * depth ** 3 / 12.0
+        EI = E_pa * inertia
+        mass_per_m = density * area
+        rotary = density * inertia
+        eb = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported")
+        rot = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported",
+                          rotary_per_m=rotary)
+        exact_rot = exact_rotary_frequencies(length_m, EI, mass_per_m, rotary, n_modes)
+        exact_tim = exact_timoshenko_frequencies(length_m, EI, mass_per_m, rotary, E_pa, nu,
+                                                 k_shear, n_modes)
+        x, shapes = mode_shapes(n_elements, length_m, EI, mass_per_m, n_modes,
+                                "simply_supported", rotary)
+        shear_flexibility = EI / (k_shear * G * area)
+        for mode in range(n_modes):
+            S = shear_quotient(x, shapes[mode])
+            hybrid = rot[mode] / math.sqrt(1.0 + shear_flexibility * S)
+            rows.append({
+                "depth_m": depth, "depth_over_length": depth / length_m, "mode": mode + 1,
+                "f_eb_hz": eb[mode], "f_rotary_hz": rot[mode], "f_hybrid_hz": hybrid,
+                "f_exact_rotary_hz": exact_rot[mode], "f_exact_timoshenko_hz": exact_tim[mode],
+                "rotary_drop_pct": 100.0 * (eb[mode] - rot[mode]) / eb[mode],
+                "shear_drop_pct": 100.0 * (rot[mode] - hybrid) / rot[mode],
+                "rotary_error_pct": 100.0 * (rot[mode] - exact_rot[mode]) / exact_rot[mode],
+                "hybrid_error_pct": 100.0 * (hybrid - exact_tim[mode]) / exact_tim[mode],
+            })
+    return rows
+
+
+def rotary_markdown(rows, mode: int = 1) -> str:
+    lines = ["| Depth (mm) | d/L | Euler-Bernoulli (Hz) | + rotary inertia (Hz) | + shear (Hz)"
+             " | Exact Timoshenko (Hz) | Rotary cost | Shear cost | Hybrid error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        if r["mode"] != mode:
+            continue
+        lines.append("| %.0f | %.3f | %.1f | %.1f | %.1f | %.1f | %.1f%% | %.1f%% | %+.1f%% |"
+                     % (1000 * r["depth_m"], r["depth_over_length"], r["f_eb_hz"],
+                        r["f_rotary_hz"], r["f_hybrid_hz"], r["f_exact_timoshenko_hz"],
+                        r["rotary_drop_pct"], r["shear_drop_pct"], r["hybrid_error_pct"]))
+    return "\n".join(lines)

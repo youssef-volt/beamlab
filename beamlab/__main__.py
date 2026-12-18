@@ -206,6 +206,34 @@ def cmd_shear(args):
     return rows
 
 
+def cmd_rotary(args):
+    """Rotary inertia, mode by mode, against the two closed forms for a simply supported beam."""
+    rows = beam.rotary_sweep(args.length, args.width, args.density, args.modulus,
+                             n_modes=args.modes)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "rotary.json"), "w") as fh:
+            json.dump({"rows": rows, "length_m": args.length, "width_m": args.width,
+                       "density_kg_m3": args.density, "E_pa": args.modulus,
+                       "nu": 0.33, "k_shear": 5.0 / 6.0}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    for mode in (1, 3):
+        print("mode %d" % mode)
+        print(beam.rotary_markdown(rows, mode))
+        print("")
+    worst = max(rows, key=lambda r: abs(r["rotary_error_pct"]))
+    print(textwrap.fill(
+        "Rotary inertia is exact in the element model: against the closed form for a simply supported "
+        "beam with rotary inertia only, the worst of the %d runs is %+.3f%% (mode %d at %.0f mm). "
+        "Against full Timoshenko the hybrid - rotary in the eigenproblem, the corrected shear "
+        "correction on top - is within %.1f%% at its worst."
+        % (len(rows), worst["rotary_error_pct"], worst["mode"], 1000.0 * worst["depth_m"],
+           max(abs(r["hybrid_error_pct"]) for r in rows)), width=92))
+    return rows
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -315,6 +343,16 @@ def build_parser():
     u.add_argument("--out", default="results")
     u.add_argument("--json", action="store_true")
     u.set_defaults(func=cmd_udl)
+
+    ro = sub.add_parser("rotary", help="rotary inertia, against the Timoshenko closed forms")
+    ro.add_argument("--length", type=float, default=0.25)
+    ro.add_argument("--width", type=float, default=0.030)
+    ro.add_argument("--density", type=float, default=2700.0)
+    ro.add_argument("--modulus", type=float, default=69.0e9)
+    ro.add_argument("--modes", type=int, default=3)
+    ro.add_argument("--out", default="results")
+    ro.add_argument("--json", action="store_true")
+    ro.set_defaults(func=cmd_rotary)
 
     sh = sub.add_parser("shear", help="what shear deformation costs the first mode, against depth")
     sh.add_argument("--length", type=float, default=0.250)

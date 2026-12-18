@@ -227,7 +227,7 @@ check("and it grows with depth, monotonically",
       [round(r["drop_pct"], 2) for r in _shear])
 _readme_shear = (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text()
 check("the README quotes the shear table at 12 mm",
-      "| 12.0 mm | 0.048 | 156.79 Hz | 148.48 Hz | 5.30% |" in _readme_shear)
+      "| 12.0 mm | 0.048 | 156.79 Hz | 155.37 Hz | 0.90% |" in _readme_shear)
 
 # a soft root: the clamp is most of a short bracket's stiffness
 _root = beam.root_spring_sweep(0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0,
@@ -271,6 +271,48 @@ check("the first mode falls as the compression rises",
       _loaded[0] > _loaded[1] > _loaded[2] > 0.0, [round(v, 2) for v in _loaded])
 check("the README quotes the buckling table",
       "| 0.90 Pcr |" in (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
+
+# ---- shear quotient and rotary inertia ----
+
+_SIN_L = 0.25
+_x = np.linspace(0.0, _SIN_L, 1025)
+_sin = np.sin(math.pi * _x / _SIN_L)
+_S = beam.shear_quotient(_x, _sin)
+check("the shear quotient of a sine mode is (pi/L)^2, not (pi/L)^4",
+      abs(_S - (math.pi / _SIN_L) ** 2) / (math.pi / _SIN_L) ** 2 < 1e-2, _S)
+
+_sec = section.rectangle(0.030, 0.020)
+_EI = 69.0e9 * _sec["I_m4"]
+_rot = 2700.0 * _sec["I_m4"]
+_series = beam.exact_timoshenko_frequencies(_SIN_L, _EI, _sec["mass_per_m"], _rot, 69.0e9, n_modes=1)[0]
+_rows = beam.rotary_sweep(_SIN_L, 0.030, 2700.0, 69.0e9, depths_m=(0.020,), n_modes=1)
+check("the corrected shear correction lands on the Timoshenko series for a pinned beam",
+      abs(_rows[0]["f_hybrid_hz"] - _series) / _series < 2e-3,
+      (_rows[0]["f_hybrid_hz"], _series))
+
+_rot_rows = beam.rotary_sweep(_SIN_L, 0.030, 2700.0, 69.0e9)
+check("rotary inertia in the mass matrix is exact against its own closed form",
+      max(abs(r["rotary_error_pct"]) for r in _rot_rows) < 1e-3,
+      max(abs(r["rotary_error_pct"]) for r in _rot_rows))
+check("rotary inertia costs more at the third mode than at the first, at every depth",
+      all(next(r["rotary_drop_pct"] for r in _rot_rows if r["depth_m"] == d and r["mode"] == 3)
+          > next(r["rotary_drop_pct"] for r in _rot_rows if r["depth_m"] == d and r["mode"] == 1)
+          for d in sorted({r["depth_m"] for r in _rot_rows})))
+
+_readme = (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text()
+_sh = beam.depth_sweep(0.25, 0.030, 2700.0, 69.0e9)
+_bad = []
+for r in _sh:
+    cell = "| %.1f mm | %.3f | %.2f Hz | %.2f Hz | %.2f%% |" % (
+        1000.0 * r["depth_m"], r["depth_over_length"], r["f_eb_hz"], r["f_timoshenko_hz"],
+        r["drop_pct"])
+    if cell not in _readme:
+        _bad.append(cell)
+check("every row of the shear table is the row the model produces", not _bad, _bad)
+check("the README quotes the rotary tables it measured",
+      beam.rotary_markdown(_rot_rows, 1) in _readme and beam.rotary_markdown(_rot_rows, 3) in _readme)
+check("the shear section carries the corrected numbers and not the old ones",
+      "0.90%" in _readme and "5.30%" not in _readme and "a third of the frequency is shear" not in _readme)
 
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
