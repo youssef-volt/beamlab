@@ -252,8 +252,9 @@ check("a taper is more flexible than the uniform beam of its root depth",
       _taper[1]["taper_against_root"] > 1.5, _taper[1]["taper_against_root"])
 check("and stiffer than a uniform beam of the same mass",
       _taper[1]["taper_against_same_mass"] < 0.75, _taper[1]["taper_against_same_mass"])
-check("the README quotes the taper table",
-      "| root depth | tip depth | tapered |" in
+check("the README quotes the taper table exactly as the model prints it",
+      beam.taper_markdown([beam.taper_sweep(0.250, 0.012, d, 0.030, 69.0e9, 40.0)
+                           for d in (0.012, 0.010, 0.008, 0.005)]) in
       (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
 
 total = ran[0] + 1  # the count check itself

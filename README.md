@@ -250,11 +250,11 @@ python3 -m beamlab taper
 ```
 
 Two comparisons are in that table because they answer different questions. Against the uniform beam at
-the root depth - what a uniform-section package reports for the same outline - the taper is 1.8 times
+the root depth - what a uniform-section package reports for the same outline - the taper is 1.84 times
 more flexible at the sharpest tip, so ignoring the taper is optimistic exactly where a designer would
-trust it. Against the uniform beam of the *same mass* the taper is better by a third, which is the
-reason to taper at all: the material moved out of the tip is doing nothing, and the same weight
-arranged as a taper is stiffer.
+trust it. Against the uniform beam of the *same mass* the taper is better by a third, 0.66 of its
+deflection, which is the reason to taper at all: the material moved out of the tip is doing nothing,
+and the same weight arranged as a taper is stiffer.
 
 ## What a bolted root costs the first mode
 
