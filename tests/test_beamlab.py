@@ -129,10 +129,61 @@ check("every module and tool is named in the layout block",
       all(name in readme for name in ("beamlab/beam.py", "beamlab/section.py", "beamlab/__main__.py",
                                       "tests/test_beamlab.py", "tools/make_figures.py")), "")
 
+def test_a_tip_mass_matches_the_closed_form():
+    sec = section.rectangle(0.030, 0.012, 2700.0)
+    EI = 69.0e9 * sec["I_m4"]
+    for mu in (0.0, 0.1, 0.5, 1.0, 5.0):
+        tip = mu * sec["mass_per_m"] * 0.25
+        fe = beam.frequencies(32, 0.25, EI, sec["mass_per_m"], 1, "cantilever", tip_mass_kg=tip)[0]
+        exact = beam.exact_tip_mass_frequencies(0.25, EI, sec["mass_per_m"], tip, 1)[0]
+        check("tip mass mu=%.2f: the element model is within 1e-6 of the closed form" % mu,
+              abs(fe - exact) / exact < 1e-6, "%.6f against %.6f" % (fe, exact))
+
+
+def test_a_zero_tip_mass_is_the_plain_cantilever():
+    sec = section.rectangle(0.030, 0.012, 2700.0)
+    EI = 69.0e9 * sec["I_m4"]
+    without = beam.frequencies(16, 0.25, EI, sec["mass_per_m"], 1)[0]
+    with_zero = beam.frequencies(16, 0.25, EI, sec["mass_per_m"], 1, tip_mass_kg=0.0)[0]
+    check("a zero tip mass leaves the plain cantilever untouched", without == with_zero,
+          "%.9f against %.9f" % (without, with_zero))
+
+
+def test_more_tip_mass_is_a_lower_first_mode():
+    sec = section.rectangle(0.030, 0.012, 2700.0)
+    EI = 69.0e9 * sec["I_m4"]
+    rows = beam.tip_mass_sweep(0.25, EI, sec["mass_per_m"])
+    freqs = [r["f1_hz"] for r in rows]
+    check("the first mode falls as the tip mass rises",
+          all(b < a for a, b in zip(freqs, freqs[1:])), freqs)
+
+
+def test_the_readme_quotes_the_tip_mass_table():
+    import json
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "results", "tipmass.json")) as fh:
+        doc = json.load(fh)
+    text = " ".join(open(os.path.join(root, "README.md")).read().split())
+    one = next(r for r in doc["rows"] if abs(r["mu"] - 1.0) < 1e-9)
+    zero = doc["rows"][0]
+    check("the README quotes the tip-mass row at equal mass",
+          "%.2f Hz | %.2f Hz | %.2f Hz" % (one["f1_hz"], one["f1_4el_hz"], one["exact_hz"]) in text,
+          one)
+    check("the README quotes the empty beam's first mode",
+          "%.1f Hz" % zero["exact_hz"] in text, zero)
+    check("the README quotes the mode drop a mass equal to the beam costs",
+          "%.1f Hz to %.1f Hz" % (zero["exact_hz"], one["exact_hz"]) in text, one)
+
+
+print("all %d checks passed" % ran[0])
+
+test_a_tip_mass_matches_the_closed_form()
+test_a_zero_tip_mass_is_the_plain_cantilever()
+test_more_tip_mass_is_a_lower_first_mode()
+test_the_readme_quotes_the_tip_mass_table()
+
 stated = re.search(r"#\s*(\d+) checks", readme)
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
       "readme says %s, this run counts %d" % (stated.group(1) if stated else "nothing", total))
-
-print("all %d checks passed" % ran[0])

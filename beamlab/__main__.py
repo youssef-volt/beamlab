@@ -47,6 +47,36 @@ def cmd_verify(args):
     return rows
 
 
+def cmd_tipmass(args):
+    """A mass on the end of the bracket: what it costs the first mode, and the model's own check."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.tip_mass_sweep(args.length, EI, sec["mass_per_m"])
+    print("| tip mass / beam mass | tip mass | first mode, 32 elements | first mode, 4 elements |"
+          " closed form | error, 32 elements | error, 4 elements |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    for r in rows:
+        print("| %.2f | %.1f g | %.2f Hz | %.2f Hz | %.2f Hz | %+.2e%% | %+.2e%% |"
+              % (r["mu"], 1000 * r["tip_mass_kg"], r["f1_hz"], r["f1_4el_hz"], r["exact_hz"],
+                 r["error_pct"], r["error_4el_pct"]))
+    print("")
+    one = next(r for r in rows if abs(r["mu"] - 1.0) < 1e-9)
+    print(textwrap.fill(
+        "The closed form is the transcendental equation for a cantilever with a point mass at its "
+        "free end, solved here by bisection, so it is an independent answer rather than the same "
+        "model twice. A mass equal to the beam's own takes the first mode from %.1f Hz to %.1f Hz. "
+        "The tip mass also makes the mode easier to represent: four elements are %.1e%% high at "
+        "that mass against %.1e%% with no mass at all, because a heavy tip straightens the mode "
+        "towards the linear shape a cubic element can hold."
+        % (rows[0]["exact_hz"], one["exact_hz"], abs(one["error_4el_pct"]),
+           abs(rows[0]["error_4el_pct"])), width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "tipmass.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "rows": rows}, fh, indent=1)
+    return rows
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -125,6 +155,15 @@ def build_parser():
     b.add_argument("--out", default="results")
     b.add_argument("--json", action="store_true")
     b.set_defaults(func=cmd_bracket)
+    t = sub.add_parser("tipmass", help="what a mass on the free end does to the first mode")
+    t.add_argument("--length", type=float, default=0.25)
+    t.add_argument("--width", type=float, default=0.030)
+    t.add_argument("--thickness", type=float, default=0.012, help="section thickness, m")
+    t.add_argument("--modulus", type=float, default=69.0e9)
+    t.add_argument("--density", type=float, default=2700.0)
+    t.add_argument("--out", default="results")
+    t.add_argument("--json", action="store_true")
+    t.set_defaults(func=cmd_tipmass)
     return p
 
 

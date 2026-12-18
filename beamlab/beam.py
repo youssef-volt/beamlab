@@ -34,8 +34,14 @@ def element_mass(mass_per_m: float, L: float) -> np.ndarray:
     ])
 
 
-def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float):
-    """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements."""
+def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+             tip_mass_kg: float = 0.0):
+    """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
+
+    ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
+    freedom of the last node and nothing else, which is what a motor or a payload bolted to the end
+    of a bracket looks like to a first mode.
+    """
     if n_elements < 1:
         raise ValueError("a beam needs at least one element")
     L = length_m / n_elements
@@ -50,6 +56,8 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float):
             for b in range(4):
                 K[dofs[a], dofs[b]] += ke[a, b]
                 M[dofs[a], dofs[b]] += me[a, b]
+    if tip_mass_kg:
+        M[2 * n_elements, 2 * n_elements] += tip_mass_kg
     return K, M
 
 
@@ -89,9 +97,9 @@ def static_tip_load(n_elements: int, length_m: float, EI: float, mass_per_m: flo
 
 
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
-                support: str = "cantilever"):
+                support: str = "cantilever", tip_mass_kg: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column."""
-    K, M = assemble(n_elements, length_m, EI, mass_per_m)
+    K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg)
     fixed = fixed_dofs(n_elements, support)
     free = [d for d in range(K.shape[0]) if d not in fixed]
     Kf = K[np.ix_(free, free)]
@@ -120,6 +128,71 @@ def exact_frequencies(length_m: float, EI: float, mass_per_m: float, support: st
     """
     scale = math.sqrt(EI / (mass_per_m * length_m ** 4)) / (2.0 * math.pi)
     return [float(r ** 2 * scale) for r in EXACT_ROOTS[support][:n_modes]]
+
+
+def _tip_mass_characteristic(lam: float, mu: float) -> float:
+    return (1.0 + math.cos(lam) * math.cosh(lam)
+            + lam * mu * (math.cos(lam) * math.sinh(lam) - math.sin(lam) * math.cosh(lam)))
+
+
+def exact_tip_mass_frequencies(length_m: float, EI: float, mass_per_m: float,
+                               tip_mass_kg: float, n_modes: int = 3):
+    """The closed form for a cantilever carrying a point mass at its free end.
+
+    The characteristic equation is
+
+        1 + cos(lam) cosh(lam) + lam mu (cos(lam) sinh(lam) - sin(lam) cosh(lam)) = 0
+
+    with ``mu = M / (m L)`` the tip mass as a fraction of the beam's own mass, and the frequency is
+    ``f = (lam^2 / 2 pi) sqrt(EI / (m L^4))``. At ``mu = 0`` it collapses to ``1 + cos cosh = 0``,
+    whose first root is 1.8751. The roots are found by bisection on the sign changes of that
+    function, which is the independent answer the element model has to approach.
+    """
+    if mass_per_m <= 0.0:
+        raise ValueError("mass per length must be positive")
+    if tip_mass_kg < 0.0:
+        raise ValueError("a tip mass cannot be negative")
+    mu = tip_mass_kg / (mass_per_m * length_m)
+    scale = math.sqrt(EI / (mass_per_m * length_m ** 4)) / (2.0 * math.pi)
+    roots = []
+    step = 0.01
+    lam = step
+    prev = _tip_mass_characteristic(lam, mu)
+    while len(roots) < n_modes and lam < 80.0:
+        nxt = lam + step
+        val = _tip_mass_characteristic(nxt, mu)
+        if prev == 0.0:
+            roots.append(lam)
+        elif prev * val < 0.0:
+            lo, hi = lam, nxt
+            f_lo = prev
+            for _ in range(200):
+                mid = 0.5 * (lo + hi)
+                f_mid = _tip_mass_characteristic(mid, mu)
+                if f_lo * f_mid <= 0.0:
+                    hi = mid
+                else:
+                    lo, f_lo = mid, f_mid
+            roots.append(0.5 * (lo + hi))
+        lam, prev = nxt, val
+    return [float(r ** 2 * scale) for r in roots[:n_modes]]
+
+
+def tip_mass_sweep(length_m: float, EI: float, mass_per_m: float,
+                   mus=(0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0), n_elements: int = 32):
+    """First mode against the tip mass, element model beside the closed form."""
+    beam_mass = mass_per_m * length_m
+    rows = []
+    for mu in mus:
+        tip = mu * beam_mass
+        f1 = frequencies(n_elements, length_m, EI, mass_per_m, 1, "cantilever", tip_mass_kg=tip)[0]
+        coarse = frequencies(4, length_m, EI, mass_per_m, 1, "cantilever", tip_mass_kg=tip)[0]
+        exact = exact_tip_mass_frequencies(length_m, EI, mass_per_m, tip, 1)[0]
+        rows.append({"mu": float(mu), "tip_mass_kg": float(tip), "f1_hz": float(f1),
+                     "f1_4el_hz": float(coarse), "exact_hz": float(exact),
+                     "error_pct": float(100.0 * (f1 - exact) / exact),
+                     "error_4el_pct": float(100.0 * (coarse - exact) / exact)})
+    return rows
 
 
 def exact_tip_deflection(length_m: float, EI: float, load_n: float) -> float:

@@ -122,6 +122,41 @@ suggests if you read only its last column.
   <img src="results/equal_mass.png" alt="tip deflection against section depth at a fixed 81 g mass: a straight line on log axes, falling as the square of the depth" width="620">
 </p>
 
+## A mass on the end
+
+A bracket that carries something is the case the frequency problem was missing: the Limits used to
+say the model has the section's own mass and nothing else. `tip_mass` adds a point mass to the
+transverse degree of freedom of the free end, which is what a motor or a payload bolted there looks
+like to a first mode, and `python3 -m beamlab tipmass` puts it beside the closed form.
+
+The closed form is the transcendental equation for a cantilever with an end mass,
+
+```text
+1 + cos(lam) cosh(lam) + lam mu (cos(lam) sinh(lam) - sin(lam) cosh(lam)) = 0,   mu = M / (rho A L)
+f = (lam^2 / 2 pi) sqrt(EI / (rho A L^4))
+```
+
+solved here by bisection, so it is an independent answer rather than the element model checked
+against itself. The section is the same 30 by 12 mm aluminium bracket, 250 mm long, 243 g of it.
+
+| tip mass / beam mass | tip mass | first mode, 32 elements | first mode, 4 elements | closed form | error, 32 elements | error, 4 elements |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.00 | 0.0 g | 156.79 Hz | 156.80 Hz | 156.79 Hz | +7.86e-07% | +3.27e-03% |
+| 0.10 | 24.3 g | 132.35 Hz | 132.35 Hz | 132.35 Hz | +5.08e-07% | +1.65e-03% |
+| 0.25 | 60.7 g | 110.44 Hz | 110.45 Hz | 110.44 Hz | +1.49e-07% | +7.98e-04% |
+| 0.50 | 121.5 g | 89.91 Hz | 89.91 Hz | 89.91 Hz | +2.58e-07% | +3.48e-04% |
+| 1.00 | 243.0 g | 69.45 Hz | 69.45 Hz | 69.45 Hz | -1.83e-08% | +1.23e-04% |
+| 2.00 | 486.0 g | 51.65 Hz | 51.65 Hz | 51.65 Hz | +9.93e-08% | +3.75e-05% |
+| 5.00 | 1215.0 g | 33.75 Hz | 33.75 Hz | 33.75 Hz | -3.52e-08% | +6.82e-06% |
+
+Two things are worth reading off it. The first is the size of the effect: a mass equal to the
+bracket's own takes the first mode from 156.8 Hz to 69.4 Hz, a 56% cut, and five times the bracket's
+mass takes it to 33.8 Hz. A bracket designed on the empty beam's mode is not the bracket that gets
+built. The second is that the tip mass makes the model easier rather than harder: four elements are
+3.3e-03% high on the empty beam and 1.2e-04% high at equal mass, because a heavy tip pulls the mode
+towards the linear shape a cubic element can hold exactly. The mesh converges from above in every
+row, at the fourth order the empty beam already showed.
+
 ## Method
 
 Each element has two nodes and two degrees of freedom per node, deflection and slope, with the cubic
@@ -148,9 +183,11 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
   whose deflection is large enough to change its own geometry.
 - **The supports are ideal.** A clamped root is perfectly rigid and a pinned end is frictionless. Real
   bolt joints are the softest part of most brackets and nothing here models one.
-- **The masses are the section's, not the part's.** The frequency problem uses the beam's own mass per
-  length and nothing else - no bolt, no payload, no motor on the end. Adding a tip mass would move the
-  first mode down and is the obvious next thing to add.
+- **The tip mass is a point mass with no rotary inertia.** `tip_mass` adds a mass at the free end and
+  nothing else: no offset of the payload's centre of mass above or below the neutral axis, no
+  rotational inertia about its own centre, no bolt compliance between it and the beam. A real motor
+  hangs off the end with all three, and each of them moves the mode again. There is still no payload
+  anywhere but at the tip: a mass in the middle of the span needs a node there and is not modelled.
 - **The exactness claim is narrow on purpose.** It holds for a uniform beam with a nodal load. A
   distributed load, a taper or a support in the middle all make the static answer approximate, and the
   frequencies are approximate in every case.
@@ -164,15 +201,18 @@ python3 -m beamlab verify --json
 # 2. the bracket trade, fixed width and equal mass
 python3 -m beamlab bracket --json
 
-# 3. rebuild every figure in this README from the committed result files
+# 3. a mass on the free end, against the transcendental equation
+python3 -m beamlab tipmass --json
+
+# 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
-# 4. tests, no pytest needed
-python3 tests/test_beamlab.py     # 28 checks
+# 5. tests, no pytest needed
+python3 tests/test_beamlab.py     # 38 checks
 ```
 
-Requires Python 3.10+, numpy and matplotlib. Steps 1 and 2 write `results/verify.json` and
-`results/bracket.json`; step 3 reads only those two files.
+Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,
+`results/bracket.json` and `results/tipmass.json`; step 4 reads only those files.
 
 ## Layout
 
