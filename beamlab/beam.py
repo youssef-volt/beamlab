@@ -109,6 +109,92 @@ def static_tip_load(n_elements: int, length_m: float, EI: float, mass_per_m: flo
             "free_dofs": free}
 
 
+def consistent_udl_load(n_elements: int, length_m: float, w_n_per_m: float):
+    """The nodal load a uniformly distributed load becomes, as a vector of consistent forces.
+
+    A UDL of ``w`` over an element of length L is statically equivalent to wL/2 at each end plus
+    wL^2/12 at each end in the rotational degree of freedom, with the two moments opposite in sign.
+    Assembling that consistently is what makes the cubic element's nodal answer exact for this load
+    rather than merely convergent, which is the claim the distributed-load section measures.
+    """
+    ndof = 2 * (n_elements + 1)
+    f = np.zeros(ndof)
+    L = length_m / n_elements
+    for e in range(n_elements):
+        dofs = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
+        fe = np.array([w_n_per_m * L / 2.0, w_n_per_m * L * L / 12.0,
+                       w_n_per_m * L / 2.0, -w_n_per_m * L * L / 12.0])
+        f[dofs] += fe
+    return f
+
+
+def static_udl(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+               w_n_per_m: float, support: str = "cantilever"):
+    """Deflection along the beam under a uniformly distributed load."""
+    K, _ = assemble(n_elements, length_m, EI, mass_per_m)
+    f = consistent_udl_load(n_elements, length_m, w_n_per_m)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(K.shape[0]) if d not in fixed]
+    u = np.zeros(K.shape[0])
+    u[free] = np.linalg.solve(K[np.ix_(free, free)], f[free])
+    x = np.linspace(0.0, length_m, n_elements + 1)
+    return {"x_m": x, "deflection_m": u[0::2], "slope_rad": u[1::2],
+            "tip_deflection_m": float(u[-2])}
+
+
+def exact_udl_tip_deflection(length_m: float, EI: float, w_n_per_m: float) -> float:
+    """wL^4 / 8EI, the cantilever's tip deflection under a uniform load."""
+    return w_n_per_m * length_m ** 4 / (8.0 * EI)
+
+
+def udl_sweep(length_m: float, EI: float, mass_per_m: float, w_n_per_m: float,
+              element_counts=(1, 2, 4, 8, 16)):
+    """Tip deflection under a UDL against the closed form, element count by element count."""
+    exact = exact_udl_tip_deflection(length_m, EI, w_n_per_m)
+    rows = []
+    for n in element_counts:
+        tip = static_udl(n, length_m, EI, mass_per_m, w_n_per_m)["tip_deflection_m"]
+        rows.append({"n_elements": n, "tip_m": tip, "exact_m": exact,
+                     "error_pct": 100.0 * (tip - exact) / exact})
+    return rows
+
+
+def exact_udl_deflection(length_m: float, EI: float, w_n_per_m: float, x: float) -> float:
+    """The cantilever's deflection under a uniform load at a point x: w x^2 (6L^2 - 4Lx + x^2) / 24EI."""
+    return w_n_per_m * x * x * (6.0 * length_m ** 2 - 4.0 * length_m * x + x * x) / (24.0 * EI)
+
+
+def _hermite(x0: float, x1: float, d0: float, s0: float, d1: float, s1: float, x: float) -> float:
+    """The element's own shape functions, which is what the model says between its nodes."""
+    h = x1 - x0
+    t = (x - x0) / h
+    return ((2 * t ** 3 - 3 * t ** 2 + 1) * d0 + (t ** 3 - 2 * t ** 2 + t) * h * s0
+            + (-2 * t ** 3 + 3 * t ** 2) * d1 + (t ** 3 - t ** 2) * h * s1)
+
+
+def udl_field_error(length_m: float, EI: float, mass_per_m: float, w_n_per_m: float,
+                    element_counts=(1, 2, 4, 8)):
+    """Nodal answer against the closed form, and the answer between the nodes against it too.
+
+    A uniform beam under a consistent nodal load gives the exact nodal deflections at any element
+    count - the element is exact at its nodes for this load - so the interesting number is the one
+    between them, where the cubic shape function cannot follow the quartic curve.
+    """
+    exact_tip = exact_udl_tip_deflection(length_m, EI, w_n_per_m)
+    rows = []
+    for n in element_counts:
+        res = static_udl(n, length_m, EI, mass_per_m, w_n_per_m)
+        xs, ds, ss = res["x_m"], res["deflection_m"], res["slope_rad"]
+        mid = 0.5 * (xs[0] + xs[1])
+        interp = _hermite(xs[0], xs[1], ds[0], ss[0], ds[1], ss[1], mid)
+        exact_mid = exact_udl_deflection(length_m, EI, w_n_per_m, mid)
+        rows.append({"n_elements": n, "tip_m": res["tip_deflection_m"], "exact_m": exact_tip,
+                     "tip_error_pct": 100.0 * (res["tip_deflection_m"] - exact_tip) / exact_tip,
+                     "mid_m": interp, "mid_exact_m": exact_mid,
+                     "mid_error_pct": 100.0 * (interp - exact_mid) / exact_mid})
+    return rows
+
+
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None):

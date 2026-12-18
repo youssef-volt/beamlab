@@ -196,6 +196,36 @@ the two end rows are what validate the mesh: the tip row reproduces the transcen
 against 51.00 Hz, and the root row reproduces the bare beam. Twenty and forty elements agree to a
 part in ten million in every row, so the discretisation is not what is being read in the middle.
 
+## A distributed load, and where the exactness really stops
+
+The Limits said a distributed load makes the static answer approximate. That is not what happens: a
+uniform beam with the load assembled consistently - `wL/2` at each end plus `wL^2/12` in each end's
+rotation - gives the *exact* nodal deflections at every element count, one element included, because
+the cubic element is exact at its nodes for this load. What is approximate is the answer between the
+nodes, where the cubic shape function cannot follow the quartic curve:
+
+```bash
+python3 -m beamlab udl
+```
+```
+| elements | tip deflection | closed form | tip error | mid-element error |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 8.190440e-05 m | 8.190440e-05 m | -1.7e-14% | -5.88% |
+| 2 | 8.190440e-05 m | 8.190440e-05 m | -3.3e-14% | -1.23% |
+| 4 | 8.190440e-05 m | 8.190440e-05 m | +1.5e-12% | -0.28% |
+| 8 | 8.190440e-05 m | 8.190440e-05 m | +4.8e-11% | -0.07% |
+```
+
+So the tip is exact to machine precision at any mesh, and the field between the nodes converges at
+second order: 5.9% at one element, 1.2% at two, 0.28% at four, halving four times per refinement. The
+practical reading is the one a user needs: if the question is where the end of the bracket goes, the
+mesh does not matter; if it is the shape of the bracket in the middle - a clearance check against
+something underneath - one element is 6% out and four is a third of a percent.
+
+The Limits entry is corrected to say this, and to keep the part that was right: a taper, a support in
+the middle or a load that is not a polynomial in the element still make the answer approximate
+everywhere, not just between nodes.
+
 ## Method
 
 Each element has two nodes and two degrees of freedom per node, deflection and slope, with the cubic
@@ -231,9 +261,12 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
   so an interior payload is an element-model answer validated by the two ends of that sweep rather
   than by a transcendental of its own, and a payload between two nodes is carried by the nearer one -
   the mesh has to put a node under it.
-- **The exactness claim is narrow on purpose.** It holds for a uniform beam with a nodal load. A
-  distributed load, a taper or a support in the middle all make the static answer approximate, and the
-  frequencies are approximate in every case.
+- **The exactness claim is narrower than it looks, but not where it was said to be.** It holds for a
+  uniform beam at the nodes, and that includes a distributed load: assembled consistently, a uniform
+  load gives exact nodal deflections at any element count, and the section above measures it. What is
+  approximate for that case is the deflection between nodes - 5.9% at one element, 0.28% at four - and
+  a taper, a support in the middle or a load that is not polynomial within an element make the answer
+  approximate everywhere. The frequencies are approximate in every case.
 
 ## Reproduce it
 
@@ -251,7 +284,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 43 checks
+python3 tests/test_beamlab.py     # 46 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

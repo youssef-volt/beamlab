@@ -203,6 +203,20 @@ check("the README quotes the payload table",
       [r["position_frac"] for r in _pay
        if ("| %.2f L | %.2f Hz |" % (r["position_frac"], r["f1_hz"])) not in _readme_pay])
 
+# a uniform load: exact at the nodes, approximate between them
+_udl_len, _udl_EI = 0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0
+_udl_m, _udl_w = 2700.0 * 0.030 * 0.012, 50.0
+_udl = beam.udl_field_error(_udl_len, _udl_EI, _udl_m, _udl_w)
+check("a consistent uniform load gives the exact nodal tip at any element count",
+      max(abs(r["tip_error_pct"]) for r in _udl) < 1e-6,
+      max(abs(r["tip_error_pct"]) for r in _udl))
+_udl_ratios = [abs(a["mid_error_pct"] / b["mid_error_pct"]) for a, b in zip(_udl, _udl[1:])]
+check("and the field between the nodes converges at second order",
+      all(3.5 < r < 5.0 for r in _udl_ratios), [round(r, 2) for r in _udl_ratios])
+_readme_udl = (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text()
+check("the README quotes the distributed load table",
+      "| 1 | 8.190440e-05 m | 8.190440e-05 m | -1.7e-14% | -5.88% |" in _readme_udl)
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

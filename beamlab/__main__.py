@@ -108,6 +108,33 @@ def cmd_payload(args):
     return rows
 
 
+def cmd_udl(args):
+    """A uniformly distributed load: the nodal answer against the closed form, and the field between."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.udl_field_error(args.length, EI, sec["mass_per_m"], args.load)
+    print("| elements | tip deflection | closed form | tip error | mid-element error |")
+    print("| ---: | ---: | ---: | ---: | ---: |")
+    for r in rows:
+        print("| %d | %.6e m | %.6e m | %+.1e%% | %+.2f%% |"
+              % (r["n_elements"], r["tip_m"], r["exact_m"], r["tip_error_pct"], r["mid_error_pct"]))
+    print("")
+    worst, best = rows[0], rows[-1]
+    print(textwrap.fill(
+        "The nodal answer is exact at every element count, one element included, because the "
+        "consistent load vector and the cubic element agree at the nodes for a uniform load. The "
+        "field between the nodes is not: %.2f%% low at one element and %.2f%% at %d, halving four "
+        "times per refinement. If the question is where the end goes the mesh does not matter; if it "
+        "is the shape in the middle, it does."
+        % (abs(worst["mid_error_pct"]), abs(best["mid_error_pct"]), best["n_elements"]), width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "udl.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "load_n_per_m": args.load, "rows": rows}, fh,
+                      indent=1)
+    return rows
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -206,6 +233,17 @@ def build_parser():
     pl.add_argument("--out", default="results")
     pl.add_argument("--json", action="store_true")
     pl.set_defaults(func=cmd_payload)
+
+    u = sub.add_parser("udl", help="a uniformly distributed load, and the field between the nodes")
+    u.add_argument("--length", type=float, default=0.250)
+    u.add_argument("--width", type=float, default=0.030)
+    u.add_argument("--thickness", type=float, default=0.012)
+    u.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
+    u.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    u.add_argument("--load", type=float, default=50.0, help="distributed load, N/m")
+    u.add_argument("--out", default="results")
+    u.add_argument("--json", action="store_true")
+    u.set_defaults(func=cmd_udl)
     return p
 
 
