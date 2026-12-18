@@ -226,6 +226,36 @@ The Limits entry is corrected to say this, and to keep the part that was right: 
 the middle or a load that is not a polynomial in the element still make the answer approximate
 everywhere, not just between nodes.
 
+## A tapered bracket, and the uniform section it is usually checked as
+
+The Limits say every element in a run has the same section. Nothing in the element formulation needs
+that - each element's stiffness is its own EI over its own length - so `assemble_stepped` takes a list.
+It is checked against the closed form for a stepped cantilever, which Castigliano gives as
+`P/(3EI)` of `((L-a)^3 - (L-a-l)^3)` per segment: on a two-segment beam with the step on a node the two
+agree to 3e-12 relative, so the assembly is right and what follows is about the taper rather than the
+code.
+
+A 250 mm bracket 30 mm wide, 40 N at the tip, tapering from 12 mm at the root:
+
+```bash
+python3 -m beamlab taper
+```
+```
+| root depth | tip depth | tapered | uniform at the root depth | same mass, uniform | tapered / root | tapered / same mass |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 mm | 12 mm | 0.699 mm | 0.699 mm | 0.699 mm | 1.00 | 1.00 |
+| 12 mm | 10 mm | 0.800 mm | 0.699 mm | 0.907 mm | 1.14 | 0.88 |
+| 12 mm | 8 mm | 0.939 mm | 0.699 mm | 1.208 mm | 1.34 | 0.78 |
+| 12 mm | 5 mm | 1.289 mm | 0.699 mm | 1.967 mm | 1.84 | 0.66 |
+```
+
+Two comparisons are in that table because they answer different questions. Against the uniform beam at
+the root depth - what a uniform-section package reports for the same outline - the taper is 1.8 times
+more flexible at the sharpest tip, so ignoring the taper is optimistic exactly where a designer would
+trust it. Against the uniform beam of the *same mass* the taper is better by a third, which is the
+reason to taper at all: the material moved out of the tip is doing nothing, and the same weight
+arranged as a taper is stiffer.
+
 ## What a bolted root costs the first mode
 
 The Limits say the supports are ideal, that a clamped root is perfectly rigid, and that real bolt
@@ -312,9 +342,11 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
   tenth-of-the-length line, a third at 40 mm. That correction holds the Euler-Bernoulli shape fixed,
   so it is an upper bound, and rotary inertia - the other half of Timoshenko, and the half that
   matters more at higher modes - is still not modelled.
-- **Uniform sections, one material.** Every element in a run has the same section and the same
-  modulus. A tapered bracket, a bolted joint or two materials in one beam all need element-level
-  properties this package does not thread through.
+- **Sections can change element by element, materials cannot.** `assemble_stepped` takes an EI and a
+  mass per metre for each element, checked against the closed form for a stepped cantilever to 3e-12,
+  and the section above prices a taper: at the sharpest tip it is 1.8 times more flexible than the
+  uniform beam of the root depth, and a third stiffer than a uniform beam of the same mass. A beam of
+  two materials still needs the modulus threaded through as well, which it is not.
 - **Linear, static, undamped.** Small deflection, no buckling, no plasticity, no damping in the
   frequency problem. A bracket loaded past its yield is outside this model entirely, and so is one
   whose deflection is large enough to change its own geometry.
@@ -355,7 +387,7 @@ python3 -m beamlab tipmass --json
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 52 checks
+python3 tests/test_beamlab.py     # 56 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,

@@ -432,6 +432,111 @@ def depth_sweep(length_m: float, width_m: float, density: float, E_pa: float,
     return rows
 
 
+def assemble_stepped(n_elements: int, length_m: float, EI_by_element, mass_per_m_by_element):
+    """Stiffness and mass for a beam whose section changes from element to element.
+
+    The Limits say every element in a run has the same section and the same modulus. Nothing in the
+    element formulation needs that - each element's stiffness is its own EI over its own length - so
+    this assembles with a list instead of a scalar. A taper is the case that matters: a bracket is
+    usually deepest where the moment is, and the uniform-section answer is then pessimistic in mass
+    and optimistic in stiffness at the same time.
+    """
+    EI_list = list(EI_by_element)
+    m_list = list(mass_per_m_by_element)
+    if len(EI_list) != n_elements or len(m_list) != n_elements:
+        raise ValueError("one EI and one mass per metre for each element")
+    L = length_m / n_elements
+    ndof = 2 * (n_elements + 1)
+    K = np.zeros((ndof, ndof))
+    M = np.zeros((ndof, ndof))
+    for e in range(n_elements):
+        ke = element_stiffness(EI_list[e], L)
+        me = element_mass(m_list[e], L)
+        dofs = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
+        for a in range(4):
+            for b in range(4):
+                K[dofs[a], dofs[b]] += ke[a, b]
+                M[dofs[a], dofs[b]] += me[a, b]
+    return K, M
+
+
+def stepped_tip_deflection(n_elements: int, length_m: float, EI_by_element, mass_per_m_by_element,
+                           load_n: float, support: str = "cantilever"):
+    """Tip deflection of a beam with element-level sections, by the same element model."""
+    K, M = assemble_stepped(n_elements, length_m, EI_by_element, mass_per_m_by_element)
+    ndof = K.shape[0]
+    f = np.zeros(ndof)
+    f[-2] = load_n
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(ndof) if d not in fixed]
+    u = np.zeros(ndof)
+    u[free] = np.linalg.solve(K[np.ix_(free, free)], f[free])
+    return float(u[-2])
+
+
+def exact_stepped_tip_deflection(segments, load_n: float) -> float:
+    """Closed form for a stepped cantilever: int M^2 / (EI) dx with M = P (L - x).
+
+    ``segments`` is a list of (length_m, EI) from the root outwards. Castigliano gives the tip
+    deflection as the integral of the bending energy, which for constant EI over each segment is
+    ``P / (3 EI) * ((L - a)^3 - (L - a - l)^3)`` summed over the segments, with ``a`` the distance from
+    the root to the segment's near end and ``l`` its own length.
+    """
+    total = sum(length for length, _ in segments)
+    out = 0.0
+    a = 0.0
+    for length, EI in segments:
+        out += load_n * ((total - a) ** 3 - (total - a - length) ** 3) / (3.0 * EI)
+        a += length
+    return out
+
+
+def taper_sweep(length_m: float, root_depth_m: float, tip_depth_m: float, width_m: float,
+                E_pa: float, load_n: float, n_elements: int = 32):
+    """A tapered bracket against the uniform section that carries the same root depth.
+
+    The taper is linear in depth, so each element gets its own inertia. The comparison is with the
+    constant-section beam of the root depth, which is what a uniform-section package would report for
+    the same outline, and with the uniform beam of the same total mass - the fair comparison for a
+    bracket that has to weigh the same.
+    """
+    density = 2700.0
+    root_EI = E_pa * width_m * root_depth_m ** 3 / 12.0
+    EIs, masses = [], []
+    depths = []
+    for e in range(n_elements):
+        x = (e + 0.5) / n_elements
+        d = root_depth_m + (tip_depth_m - root_depth_m) * x
+        depths.append(d)
+        EIs.append(E_pa * width_m * d ** 3 / 12.0)
+        masses.append(density * width_m * d)
+    tapered = stepped_tip_deflection(n_elements, length_m, EIs, masses, load_n)
+    mean_area = width_m * float(np.mean(depths))
+    uniform_mass_per_m = density * mean_area
+    uniform_EI = E_pa * width_m * (float(np.mean(depths)) ** 3) / 12.0
+    uniform_same_mass = stepped_tip_deflection(n_elements, length_m, [uniform_EI] * n_elements,
+                                               [uniform_mass_per_m] * n_elements, load_n)
+    uniform_root = static_tip_load(n_elements, length_m, root_EI, density * width_m * root_depth_m,
+                                   load_n)["tip_deflection_m"]
+    return {"length_m": length_m, "root_depth_m": root_depth_m, "tip_depth_m": tip_depth_m,
+            "load_n": load_n, "tapered_m": tapered, "uniform_root_m": uniform_root,
+            "uniform_same_mass_m": uniform_same_mass,
+            "taper_against_root": tapered / uniform_root,
+            "taper_against_same_mass": tapered / uniform_same_mass}
+
+
+def taper_markdown(rows):
+    lines = ["| root depth | tip depth | tapered | uniform at the root depth | same mass, uniform |"
+             " tapered / root | tapered / same mass |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.0f mm | %.0f mm | %.3f mm | %.3f mm | %.3f mm | %.2f | %.2f |" % (
+            1000 * r["root_depth_m"], 1000 * r["tip_depth_m"], 1000 * r["tapered_m"],
+            1000 * r["uniform_root_m"], 1000 * r["uniform_same_mass_m"],
+            r["taper_against_root"], r["taper_against_same_mass"]))
+    return "\n".join(lines)
+
+
 def exact_tip_deflection(length_m: float, EI: float, load_n: float) -> float:
     """PL^3 / 3EI, the cantilever tip deflection the element model should reproduce exactly."""
     return load_n * length_m ** 3 / (3.0 * EI)

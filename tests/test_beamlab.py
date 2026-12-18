@@ -242,6 +242,20 @@ check("the README quotes the root-spring table",
       "| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 |" in
       (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
 
+# a stepped section against its closed form, then a taper against the uniform beams
+_stepped = beam.stepped_tip_deflection(25, 0.25, [30.0] * 12 + [12.0] * 13, [1.0] * 25, 10.0)
+_exact_stepped = beam.exact_stepped_tip_deflection([(0.12, 30.0), (0.13, 12.0)], 10.0)
+check("a stepped cantilever matches its closed form when the step is on a node",
+      abs(_stepped - _exact_stepped) / _exact_stepped < 1e-9, (_stepped, _exact_stepped))
+_taper = [beam.taper_sweep(0.25, 0.012, d, 0.030, 69.0e9, 40.0) for d in (0.012, 0.005)]
+check("a taper is more flexible than the uniform beam of its root depth",
+      _taper[1]["taper_against_root"] > 1.5, _taper[1]["taper_against_root"])
+check("and stiffer than a uniform beam of the same mass",
+      _taper[1]["taper_against_same_mass"] < 0.75, _taper[1]["taper_against_same_mass"])
+check("the README quotes the taper table",
+      "| root depth | tip depth | tapered |" in
+      (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

@@ -135,6 +135,21 @@ def cmd_udl(args):
     return rows
 
 
+def cmd_taper(args):
+    """A tapered bracket against the uniform sections it might be checked as."""
+    rows = [beam.taper_sweep(args.length, args.root, d, args.width, args.modulus, args.load)
+            for d in args.depths]
+    print(beam.taper_markdown(rows))
+    print("")
+    worst = rows[-1]
+    print(textwrap.fill(
+        "Against the uniform beam at the root depth the taper is %.2f times more flexible at the "
+        "sharpest tip, and against a uniform beam of the same mass it is %.2f times, so the same "
+        "material arranged as a taper is stiffer and the same outline checked as a uniform beam is "
+        "optimistic." % (worst["taper_against_root"], worst["taper_against_same_mass"]), width=92))
+    return rows
+
+
 def cmd_rootspring(args):
     """First frequency against how soft the bolted root is."""
     area = args.width * args.depth
@@ -296,6 +311,15 @@ def build_parser():
     rs.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
     rs.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     rs.set_defaults(func=cmd_rootspring)
+
+    tp = sub.add_parser("taper", help="a tapered bracket against the uniform sections")
+    tp.add_argument("--length", type=float, default=0.250)
+    tp.add_argument("--width", type=float, default=0.030)
+    tp.add_argument("--root", type=float, default=0.012)
+    tp.add_argument("--depths", type=float, nargs="+", default=[0.012, 0.010, 0.008, 0.005])
+    tp.add_argument("--load", type=float, default=40.0)
+    tp.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    tp.set_defaults(func=cmd_taper)
     return p
 
 
