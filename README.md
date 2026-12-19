@@ -554,6 +554,11 @@ python3 tools/make_figures.py
 python3 tests/test_beamlab.py     # 78 checks
 ```
 
+The check that these are the numbers the current code produces: clone the repository, run the
+generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
+every number rather than replaying a saved file.
+
+
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,
 `results/bracket.json` and `results/tipmass.json`; step 4 reads only those files.
 
