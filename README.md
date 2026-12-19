@@ -547,9 +547,10 @@ right for one answer and wrong for the other. `material_elements` is the honest 
   costs 0.90% of the first mode at 12 mm of depth on a 250 mm beam, 3.76% at the tenth-of-the-length
   line and 17% at 60 mm. Rotary inertia is in the element mass matrix (`rotary_per_m`), exact against
   the closed form for a simply supported beam, and the two together track the full Timoshenko series
-  to 0.1% at modes 1 and 2. What is still missing is a shear-flexible element: past 40 mm of depth at
-  mode 3 the fixed-shape correction is 2% low and at 60 mm 7.5% low, which is where a real Timoshenko
-  element would be needed rather than a correction.
+  to 0.1% at modes 1 and 2. That element is the answer to the correction's own limit - past 40 mm of
+  depth at mode 3 the fixed-shape correction is 2% low and at 60 mm 7.5% low - but it is only used
+  where it is asked for (`element_stiffness_timoshenko`), so the default path still carries the
+  correction and its error. A reader who needs mode 3 on a deep section has to know to ask.
 - **Sections and materials can both change element by element, and the material table is three
   entries long.** `assemble_stepped` takes an EI and a mass per metre for each element, checked
   against the closed form for a stepped cantilever to 3e-12, and the section above prices a taper: at
