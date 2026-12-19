@@ -131,7 +131,7 @@ def element_mass_timoshenko(mass_per_m: float, rotary_per_m: float, EI: float,
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
              payload_node: int | None = None, rotary_per_m: float = 0.0,
-             shear_ga_n: float = 0.0, timoshenko_mass: bool = False):
+             shear_ga_n: float = 0.0, timoshenko_mass: bool = False, tip_offset_m: float = 0.0):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -166,6 +166,10 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
                 M[dofs[a], dofs[b]] += me[a, b]
     if tip_mass_kg:
         M[2 * n_elements, 2 * n_elements] += tip_mass_kg
+        if tip_offset_m:
+            # a payload whose centre of mass sits off the neutral axis brings rotary inertia with it:
+            # I = m h^2 about the tip node, which lands on the rotational degree of freedom
+            M[2 * n_elements + 1, 2 * n_elements + 1] += tip_mass_kg * tip_offset_m * tip_offset_m
     if payload_mass_kg:
         if payload_node is None:
             raise ValueError("a payload mass needs the node it sits on")
@@ -347,7 +351,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
                 rotary_per_m: float = 0.0, shear_ga_n: float = 0.0,
-                timoshenko_mass: bool = False):
+                timoshenko_mass: bool = False, tip_offset_m: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -355,7 +359,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     clamp every other table uses.
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
-                    payload_node, rotary_per_m, shear_ga_n, timoshenko_mass)
+                    payload_node, rotary_per_m, shear_ga_n, timoshenko_mass, tip_offset_m=tip_offset_m)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):
@@ -462,6 +466,39 @@ def tip_mass_sweep(length_m: float, EI: float, mass_per_m: float,
                      "error_pct": float(100.0 * (f1 - exact) / exact),
                      "error_4el_pct": float(100.0 * (coarse - exact) / exact)})
     return rows
+
+
+#: payload offsets above the neutral axis the rotary-inertia assumption is priced at, m
+TIP_OFFSETS = (0.0, 0.01, 0.02, 0.05, 0.10)
+
+
+def tip_offset_sweep(length_m: float = 0.25, EI: float = 70.0, mass_per_m: float = 1.2,
+                     tip_mass_kg: float = 0.1, offsets=TIP_OFFSETS, n_elements: int = 32):
+    """First mode against how far the payload's centre of mass sits off the neutral axis.
+
+    The Limits say the tip mass is a point mass with no rotary inertia and no offset. An offset is
+    rotary inertia: a payload of mass m whose centre of mass sits h off the axis brings m h^2 with
+    it, and the element model takes it on the rotational degree of freedom at the tip. What it is
+    worth depends on the payload and the beam, so this measures it rather than asserting it is small.
+    """
+    rows = []
+    for h in offsets:
+        f1 = frequencies(n_elements, length_m, EI, mass_per_m, 1, "cantilever",
+                         tip_mass_kg=tip_mass_kg, tip_offset_m=h)[0]
+        rows.append({"offset_m": float(h), "f1_hz": float(f1),
+                     "drop_pct": float(100.0 * (f1 / frequencies(n_elements, length_m, EI,
+                                                                  mass_per_m, 1, "cantilever",
+                                                                  tip_mass_kg=tip_mass_kg)[0] - 1.0))})
+    return rows
+
+
+def tip_offset_markdown(rows) -> str:
+    out = ["| payload centre of mass | first mode | against on-axis |",
+           "| ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f mm | %.2f Hz | %+.1f%% |" % (
+            1000.0 * r["offset_m"], r["f1_hz"], r["drop_pct"]))
+    return "\n".join(out)
 
 
 def payload_sweep(length_m: float, EI: float, mass_per_m: float, payload_mass_kg: float,
