@@ -823,3 +823,129 @@ def rotary_markdown(rows, mode: int = 1) -> str:
                         r["f_rotary_hz"], r["f_hybrid_hz"], r["f_exact_timoshenko_hz"],
                         r["rotary_drop_pct"], r["shear_drop_pct"], r["hybrid_error_pct"]))
     return "\n".join(lines)
+
+
+def material_elements(n_elements: int, length_m: float, segments):
+    """EI and mass per metre for each element, from segments of (fraction, section, material).
+
+    This is the piece `assemble_stepped` was missing: it takes an EI per element, and a beam of two
+    materials needs that EI to come from two moduli rather than one. A segment boundary has to land
+    on a node - an element straddling the joint would have to carry two moduli, which is what a
+    layered element would be for - so a boundary that falls inside an element raises rather than
+    being rounded to the nearest one.
+    """
+    if not segments:
+        raise ValueError("a beam needs at least one segment")
+    if abs(sum(f for f, _, _ in segments) - 1.0) > 1e-9:
+        raise ValueError("segment fractions must sum to 1")
+    EIs, masses = [], []
+    first = 0
+    acc = 0.0
+    for fraction, sec, material in segments:
+        acc += fraction
+        stop = acc * n_elements
+        if abs(stop - round(stop)) > 1e-9:
+            raise ValueError("a segment boundary has to land on a node: %.6f of %d elements"
+                             % (acc, n_elements))
+        for _ in range(first, int(round(stop))):
+            EIs.append(material["E_pa"] * sec["I_m4"])
+            masses.append(material["density_kg_m3"] * sec["area_m2"])
+        first = int(round(stop))
+    if len(EIs) != n_elements:
+        raise ValueError("one EI and one mass per metre for each element")
+    return EIs, masses
+
+
+def stepped_frequencies(n_elements: int, length_m: float, EI_by_element, mass_by_element,
+                        n_modes: int = 3, support: str = "cantilever"):
+    """Natural frequencies for a beam whose EI and mass per metre change from element to element."""
+    K, M = assemble_stepped(n_elements, length_m, EI_by_element, mass_by_element)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(K.shape[0]) if d not in fixed]
+    Kf = K[np.ix_(free, free)]
+    Mf = M[np.ix_(free, free)]
+    Lc = np.linalg.cholesky(Mf)
+    A = np.linalg.solve(Lc, np.linalg.solve(Lc, Kf).T)
+    A = 0.5 * (A + A.T)
+    w2 = np.linalg.eigvalsh(A)[:n_modes]
+    return [float(math.sqrt(max(w, 0.0)) / (2.0 * math.pi)) for w in w2]
+
+
+#: steel fractions the two-material sweep walks, root first
+MATERIAL_FRACTIONS = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+
+def two_material_sweep(length_m: float = 0.250, width_m: float = 0.030, depth_m: float = 0.008,
+                       load_n: float = 40.0, n_elements: int = 64,
+                       fractions=MATERIAL_FRACTIONS):
+    """A steel root welded to an aluminium tip, against the one-modulus model of the same outline.
+
+    The Limits say a beam of two materials still needs the modulus threaded through, which it is
+    not. It is now, and this prices the omission: for each steel fraction it solves the real beam
+    (two moduli, two densities) and the homogeneous aluminium beam of the same outline, and reports
+    the EI a single-modulus model would have to invent to reproduce each answer. The static answer
+    and the frequency do not want the same EI, which is the reason one modulus cannot be right for
+    both, and the closed form for the stepped cantilever says the assembly itself is right.
+    """
+    from . import section as section_mod
+    alu_sec = section_mod.rectangle(width_m, depth_m, section_mod.ALUMINIUM["density_kg_m3"])
+    EI_al = section_mod.ALUMINIUM["E_pa"] * alu_sec["I_m4"]
+    m_al = alu_sec["mass_per_m"]
+    f_al = frequencies(n_elements, length_m, EI_al, m_al, n_modes=1)[0]
+    d_al = static_tip_load(n_elements, length_m, EI_al, m_al, load_n)["tip_deflection_m"]
+    rows = []
+    for steel in fractions:
+        segments = []
+        closed = []
+        if steel > 0.0:
+            segments.append((steel, alu_sec, section_mod.STEEL))
+            closed.append((steel * length_m, section_mod.STEEL["E_pa"] * alu_sec["I_m4"]))
+        if steel < 1.0:
+            segments.append((1.0 - steel, alu_sec, section_mod.ALUMINIUM))
+            closed.append(((1.0 - steel) * length_m, EI_al))
+        EIs, masses = material_elements(n_elements, length_m, segments)
+        f = stepped_frequencies(n_elements, length_m, EIs, masses, n_modes=1)[0]
+        d = stepped_tip_deflection(n_elements, length_m, EIs, masses, load_n)
+        exact = exact_stepped_tip_deflection(closed, load_n)
+        # the fair comparison for a bracket that has to weigh the same: the same mass of aluminium,
+        # which is a thicker section and therefore a different inertia
+        mass_total = sum(masses) * (length_m / n_elements)
+        area_eq = mass_total / (section_mod.ALUMINIUM["density_kg_m3"] * length_m)
+        depth_eq = area_eq / width_m
+        EI_eq = section_mod.ALUMINIUM["E_pa"] * width_m * depth_eq ** 3 / 12.0
+        m_eq = mass_total / length_m
+        f_eq = frequencies(n_elements, length_m, EI_eq, m_eq, n_modes=1)[0]
+        d_eq = static_tip_load(n_elements, length_m, EI_eq, m_eq, load_n)["tip_deflection_m"]
+        rows.append({
+            "steel_fraction": steel,
+            "first_hz": f,
+            "first_hz_aluminium": f_al,
+            "first_error_pct": 100.0 * (f_al - f) / f,
+            "tip_mm": 1000.0 * d,
+            "tip_mm_aluminium": 1000.0 * d_al,
+            "tip_error_pct": 100.0 * (d_al - d) / d,
+            "exact_tip_mm": 1000.0 * exact,
+            "static_error": abs(d - exact) / exact,
+            "mass_kg_per_m": sum(masses) / n_elements,
+            "first_hz_same_mass": f_eq,
+            "first_vs_same_mass": f / f_eq,
+            "tip_mm_same_mass": 1000.0 * d_eq,
+            "tip_vs_same_mass": d / d_eq,
+            # the EI a homogeneous aluminium-density beam would need to reproduce each answer
+            "EI_for_first": EI_al * (f / f_al) ** 2,
+            "EI_for_tip": EI_al * (d_al / d),
+            "EI_ratio": (EI_al * (f / f_al) ** 2) / (EI_al * (d_al / d)),
+            "EI_ratio_aluminium": (f / f_al) ** 2 / (d_al / d),
+        })
+    return rows
+
+
+def two_material_markdown(rows) -> str:
+    out = ["| steel at the root | first mode | all-aluminium model | same mass in aluminium | tip deflection | same mass in aluminium |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %3.0f%% | %.2f Hz | %+.1f%% | %.2f Hz (%.2fx) | %.3f mm | %.3f mm (%.2fx) |" % (
+            100.0 * r["steel_fraction"], r["first_hz"], r["first_error_pct"],
+            r["first_hz_same_mass"], r["first_vs_same_mass"],
+            r["tip_mm"], r["tip_mm_same_mass"], r["tip_vs_same_mass"]))
+    return "\n".join(out)

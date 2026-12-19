@@ -182,6 +182,52 @@ test_a_zero_tip_mass_is_the_plain_cantilever()
 test_more_tip_mass_is_a_lower_first_mode()
 test_the_readme_quotes_the_tip_mass_table()
 
+# a steel root on an aluminium tip: two moduli through one assembly
+_mat = beam.two_material_sweep()
+check("the two-material beam matches the closed form for a stepped cantilever at every steel fraction",
+      max(r["static_error"] for r in _mat) < 1e-8, max(r["static_error"] for r in _mat))
+check("the all-aluminium row is the plain beam, so the sweep has a control",
+      abs(_mat[0]["first_hz"] - _mat[0]["first_hz_aluminium"]) < 1e-9
+      and abs(_mat[0]["tip_mm"] - _mat[0]["tip_mm_aluminium"]) < 1e-12, _mat[0])
+_seg = section.rectangle(0.030, 0.008)
+_eis, _masses = beam.material_elements(64, 0.25, [(0.5, _seg, section.STEEL),
+                                                 (0.5, _seg, section.ALUMINIUM)])
+check("the modulus is threaded per element, not averaged over the beam",
+      abs(_eis[0] / _eis[-1] - 200.0 / 69.0) < 1e-12
+      and abs(_masses[0] / _masses[-1] - 7850.0 / 2700.0) < 1e-12,
+      (_eis[0] / _eis[-1], _masses[0] / _masses[-1]))
+try:
+    beam.material_elements(5, 0.25, [(0.5, _seg, section.STEEL), (0.5, _seg, section.ALUMINIUM)])
+    _raised = False
+except ValueError:
+    _raised = True
+check("a material boundary that falls inside an element raises instead of being rounded", _raised)
+_spec = [m["E_pa"] / 1e9 / (m["density_kg_m3"] / 1000.0)
+         for m in (section.STEEL, section.ALUMINIUM)]
+check("steel and aluminium have nearly the same specific stiffness, which is why both models agree",
+      abs(_spec[0] / _spec[1] - 1.0) < 0.01
+      and abs(_mat[-1]["first_hz"] - _mat[0]["first_hz"]) / _mat[0]["first_hz"] < 0.01,
+      (_spec[0] / _spec[1], _mat[-1]["first_hz"], _mat[0]["first_hz"]))
+check("the composite beats both homogeneous beams on the mode",
+      max(r["first_hz"] for r in _mat) > 1.5 * _mat[0]["first_hz"],
+      max(r["first_hz"] for r in _mat) / _mat[0]["first_hz"])
+check("and loses to the same mass spent on thicker aluminium",
+      all(r["first_vs_same_mass"] < 1.0 and r["tip_vs_same_mass"] > 1.0 for r in _mat[1:]),
+      [(r["steel_fraction"], round(r["first_vs_same_mass"], 3)) for r in _mat])
+check("no single equivalent EI reproduces both the mode and the tip",
+      abs(_mat[1]["EI_ratio_aluminium"] - 1.0) > 0.1
+      and _mat[-1]["EI_ratio_aluminium"] < 0.5,
+      [_mat[1]["EI_ratio_aluminium"], _mat[-1]["EI_ratio_aluminium"]])
+check("every row of the two-material table is the row the model produces",
+      beam.two_material_markdown(_mat) in readme, "table missing")
+_flat = " ".join(readme.split())      # the prose wraps, so match it unwrapped
+check("the README quotes the equal-mass comparison it measured",
+      "%.2f Hz against %.2f Hz" % (_mat[2]["first_hz"], _mat[2]["first_hz_same_mass"]) in _flat
+      and "%.1f times the tip deflection" % _mat[2]["tip_vs_same_mass"] in _flat,
+      (_mat[2]["first_hz"], _mat[2]["first_hz_same_mass"]))
+check("the README quotes the specific stiffnesses that make the two models agree",
+      "%.1f against %.1f GPa cm3/g" % (_spec[0], _spec[1]) in _flat, (_spec[0], _spec[1]))
+
 stated = re.search(r"#\s*(\d+) checks", readme)
 # a payload inside the span: validated by the two cases that do have a closed form
 _pay_len, _pay_EI, _pay_m = 0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0, 2700.0 * 0.030 * 0.012

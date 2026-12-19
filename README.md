@@ -432,6 +432,53 @@ The closed forms are the two the element is measured against: PL^3/3EI for the t
 f_i = (beta_i^2 / 2 pi) sqrt(EI / (rho A L^4)) with the roots of the support's own characteristic
 equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the simply supported beam.
 
+## A steel root on an aluminium tip, and what one modulus cannot say
+
+The Limits say sections can change element by element but materials cannot: a beam of two materials
+needs the modulus threaded through the assembly as well, and it was not. `material_elements` does
+that - segments of (fraction, section, material) become an EI and a mass per metre per element, with
+a boundary that falls inside an element raising rather than being rounded, because an element
+straddling the joint would need a layered element to be right.
+
+The two-material answer is checked the way the taper was, against Castigliano's closed form for a
+stepped cantilever. On this 250 mm bracket, 30 mm wide, 8 mm deep, 40 N at the tip, the element model
+and the closed form agree to 4e-10 relative at every steel fraction, so the modulus is threaded
+through and what follows is about the beam rather than the code.
+
+```bash
+python3 -m beamlab materials
+```
+```
+| steel at the root | first mode | all-aluminium model | same mass in aluminium | tip deflection | same mass in aluminium |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+|   0% | 104.53 Hz | +0.0% | 104.53 Hz (1.00x) | 2.359 mm | 2.359 mm (1.00x) |
+|  25% | 141.20 Hz | -26.0% | 154.37 Hz (0.91x) | 1.466 mm | 0.732 mm (2.00x) |
+|  50% | 163.25 Hz | -36.0% | 204.22 Hz (0.80x) | 1.007 mm | 0.316 mm (3.18x) |
+|  75% | 141.08 Hz | -25.9% | 254.06 Hz (0.56x) | 0.838 mm | 0.164 mm (5.10x) |
+| 100% | 104.37 Hz | +0.2% | 303.91 Hz (0.34x) | 0.814 mm | 0.096 mm (8.48x) |
+```
+
+Two things in that table are worth more than the numbers. The first is that a homogeneous beam's
+first mode is set by `sqrt(E/rho)`, and steel and aluminium have nearly the same specific stiffness -
+25.5 against 25.6 GPa cm3/g - so the all-steel and all-aluminium models of this bracket agree on the
+mode to 0.15% while differing by 2.9 times on mass. Checking a two-material beam against either
+material is therefore not a bound in either direction: both homogeneous models read the half-and-half
+beam 36% low, and the composite at 163.25 Hz is 56% above either of them.
+
+The second is that the composite loses the comparison that matters. Against the same mass spent on
+thicker aluminium - the fair comparison for a bracket that has to weigh the same, and the one the
+taper section already makes - half steel is 163.25 Hz against 204.22 Hz, and 3.2 times the tip
+deflection. Steel buys stiffness linearly in E and pays 2.9 times the density for it, while thickness
+buys stiffness with its cube; a steel root on an aluminium tip is a way to spend mass badly on this
+bracket, with this load, at this section. What it does buy is the mode: a two-material beam is the
+only row here that beats both homogeneous ones, and the reason is that it puts the stiff material
+where the curvature is and the light one where the mode amplitude is.
+
+What the sweep also says, and the reason there is no shortcut, is that no single equivalent EI can
+stand in for the pair: the EI that reproduces the first mode is 1.13 times the EI that reproduces the
+tip deflection at a quarter steel, and 0.34 times it at all-steel, so an equivalent-modulus model is
+right for one answer and wrong for the other. `material_elements` is the honest way to say it.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and both are measured.** Shear deformation is still not in the
@@ -444,11 +491,17 @@ equation - 1.8751, 4.6941, 7.8548 for the cantilever and pi, 2pi, 3pi for the si
   to 0.1% at modes 1 and 2. What is still missing is a shear-flexible element: past 40 mm of depth at
   mode 3 the fixed-shape correction is 2% low and at 60 mm 7.5% low, which is where a real Timoshenko
   element would be needed rather than a correction.
-- **Sections can change element by element, materials cannot.** `assemble_stepped` takes an EI and a
-  mass per metre for each element, checked against the closed form for a stepped cantilever to 3e-12,
-  and the section above prices a taper: at the sharpest tip it is 1.8 times more flexible than the
-  uniform beam of the root depth, and a third stiffer than a uniform beam of the same mass. A beam of
-  two materials still needs the modulus threaded through as well, which it is not.
+- **Sections and materials can both change element by element, and the material table is three
+  entries long.** `assemble_stepped` takes an EI and a mass per metre for each element, checked
+  against the closed form for a stepped cantilever to 3e-12, and the section above prices a taper: at
+  the sharpest tip it is 1.8 times more flexible than the uniform beam of the root depth, and a third
+  stiffer than a uniform beam of the same mass. `material_elements` threads a modulus and a density
+  through as well, checked against the same closed form to 4e-10, so a steel root on an aluminium tip
+  is a beam this package can solve - and it shows that the composite loses to the same mass spent on
+  thicker aluminium, 163.25 Hz against 204.22 Hz at half steel. What is missing is a layered element:
+  the joint has to fall on a node, and a beam bonded along its length rather than in segments is not
+  modelled. Aluminium, steel and titanium are the three materials carried; anything else is a dict
+  with `E_pa` and `density_kg_m3`.
 - **Linear, static, undamped.** Small deflection, no plasticity, no damping in the frequency
   problem. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
   section above shows the element model reaching Euler's load to five figures - 11767.7 N for this
@@ -491,11 +544,14 @@ python3 -m beamlab tipmass --json
 # 3b. rotary inertia, mode by mode, against the Timoshenko closed forms
 python3 -m beamlab rotary
 
+# 3c. a steel root on an aluminium tip, against the one-modulus model of the same beam
+python3 -m beamlab materials
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 67 checks
+python3 tests/test_beamlab.py     # 78 checks
 ```
 
 Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,
@@ -504,7 +560,8 @@ Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.
 ## Layout
 
 ```
-beamlab/beam.py         element matrices, assembly, static solve, frequencies, convergence
+beamlab/beam.py         element matrices, assembly, static solve, frequencies, convergence,
+                        and the per-element material path
 beamlab/section.py      rectangular and round sections, and the mass that comes with them
 beamlab/__main__.py     CLI: verify, bracket
 tests/test_beamlab.py   runs without pytest

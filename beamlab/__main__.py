@@ -169,6 +169,40 @@ def cmd_taper(args):
     return rows
 
 
+def _specific_stiffness(material):
+    """E/rho in GPa cm3/g, which is the form the handbooks quote it in: 25.5 for steel."""
+    return material["E_pa"] / 1e9 / (material["density_kg_m3"] / 1000.0)
+
+
+def cmd_materials(args):
+    """A steel root on an aluminium tip, against the one-modulus model of the same outline."""
+    rows = beam.two_material_sweep(args.length, args.width, args.depth, args.load)
+    print(beam.two_material_markdown(rows))
+    print("")
+    print(textwrap.fill(
+        "Steel and aluminium have nearly the same specific stiffness - E/rho is %.1f against %.1f "
+        "GPa cm3/g - so the all-steel and all-aluminium models agree on the first mode to %.2f%% "
+        "while differing by %.1f times on mass. The composite peaks at %.2f Hz, %.0f%% above either "
+        "homogeneous beam, and both homogeneous models read it %.0f%% low, so checking a two-material "
+        "beam against either material is not a bound. Against the same mass spent on thicker "
+        "aluminium it loses: %.2f Hz against %.2f Hz at half steel, and %.1f times the tip "
+        "deflection." % (
+            _specific_stiffness(section.STEEL), _specific_stiffness(section.ALUMINIUM),
+            abs(rows[-1]["first_error_pct"]), rows[-1]["mass_kg_per_m"] / rows[0]["mass_kg_per_m"],
+            max(r["first_hz"] for r in rows),
+            100.0 * (max(r["first_hz"] for r in rows) / rows[0]["first_hz"] - 1.0),
+            -min(r["first_error_pct"] for r in rows),
+            rows[2]["first_hz"], rows[2]["first_hz_same_mass"],
+            rows[2]["tip_vs_same_mass"]), width=92))
+    print("")
+    print(textwrap.fill(
+        "The EI a single-modulus model would have to invent to reproduce the mode is not the one that "
+        "reproduces the tip deflection: the ratio runs from %.2f at a quarter steel to %.2f at "
+        "all-steel, so no equivalent modulus is right for both answers." % (
+            rows[1]["EI_ratio_aluminium"], rows[-1]["EI_ratio_aluminium"]), width=92))
+    return rows
+
+
 def cmd_rootspring(args):
     """First frequency against how soft the bolted root is."""
     area = args.width * args.depth
@@ -360,6 +394,13 @@ def build_parser():
     sh.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
     sh.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     sh.set_defaults(func=cmd_shear)
+
+    mt = sub.add_parser("materials", help="a steel root on an aluminium tip, and the one-modulus model")
+    mt.add_argument("--length", type=float, default=0.250)
+    mt.add_argument("--width", type=float, default=0.030)
+    mt.add_argument("--depth", type=float, default=0.008)
+    mt.add_argument("--load", type=float, default=40.0)
+    mt.set_defaults(func=cmd_materials)
 
     rs = sub.add_parser("rootspring", help="what a soft bolted root costs the first mode")
     rs.add_argument("--length", type=float, default=0.250)
