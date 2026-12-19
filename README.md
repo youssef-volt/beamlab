@@ -443,6 +443,12 @@ python3 -m beamlab shear-element
 | 60 | 0.240 | 10959.8 | 10671.8 | 11844.8 | -7.47% | -9.90% |
 ```
 
+The stiffness is the published one: Davis, Henshell and Warburton, *A Timoshenko beam element*, Journal
+of Sound and Vibration 22(4) 475-487 (1972), whose matrix is `EI/(L(L^2 + 12 beta))` times a form in
+`beta = EI/(kGA)`, which is the same matrix as the `Phi = 12 beta/L^2` form above - the suite compares
+it entry by entry rather than by inspection. Their consistent mass matrix is the piece that is missing,
+and the paper gives it as `rho A [X]^-T [H] [X]^-1` from its own equations rather than in closed form.
+
 The element is worse than the correction it was meant to replace, and it gets worse as the beam gets
 deeper. At 40 mm the correction is 1.98% low and the element 3.25% low; at 60 mm, 7.47% against
 9.90%. Mode 1 does not see it at all - the last column of the first-mode table above is within 0.3%
@@ -601,7 +607,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 84 checks
+python3 tests/test_beamlab.py     # 85 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

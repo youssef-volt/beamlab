@@ -382,6 +382,19 @@ _bad = [line for line in beam.shear_element_markdown(_se_rows, 3).splitlines()
         if " ".join(line.split()) not in " ".join(_readme.split())]
 check("the README quotes the shear-element table it measured", not _bad, _bad)
 
+# the element stiffness is the published matrix, entry by entry, with Phi = 12 beta / L^2
+_L = 0.125
+_EI = 1.0e4
+_kGA = 2.0e6
+_beta = _EI / _kGA
+_paper = _EI / (_L * (_L * _L + 12 * _beta)) * np.array([
+    [12.0, 6.0 * _L, -12.0, 6.0 * _L],
+    [6.0 * _L, 4.0 * _L * _L + 12 * _beta, -6.0 * _L, 2.0 * _L * _L - 12 * _beta],
+    [-12.0, -6.0 * _L, 12.0, -6.0 * _L],
+    [6.0 * _L, 2.0 * _L * _L - 12 * _beta, -6.0 * _L, 4.0 * _L * _L + 12 * _beta]])
+check("the shear-flexible stiffness is the Davis-Henshell-Warburton matrix entry by entry",
+      np.allclose(beam.element_stiffness_timoshenko(_EI, _kGA, _L), _paper, rtol=0.0, atol=1e-12))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

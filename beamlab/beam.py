@@ -37,6 +37,18 @@ def element_stiffness_timoshenko(EI: float, shear_ga_n: float, L: float) -> np.n
     the bending terms scaled by 1/(1+Phi) and the slope terms shifted by Phi. For a uniform element
     with a nodal load this matrix is exact for the static deflection of a Timoshenko beam, which is
     what makes it an element rather than another correction on an Euler-Bernoulli shape.
+
+    The form is Davis, Henshell and Warburton, "A Timoshenko beam element", Journal of Sound and
+    Vibration 22(4) 475-487 (1972), whose stiffness matrix is printed as
+
+        EI / (L (L^2 + 12 beta)) * [[12, 6L, -12, 6L], [6L, 4L^2 + 12 beta, -6L, 2L^2 - 12 beta],
+                                    [-12, -6L, 12, -6L], [6L, 2L^2 - 12 beta, -6L, 4L^2 + 12 beta]]
+
+    with ``beta = EI / (kGA)``; since ``Phi = 12 beta / L^2`` the two are the same matrix, and the
+    suite checks it entry by entry rather than by inspection. Their consistent mass matrix is what
+    this element does not have yet: the paper gives it as ``rho A [X]^-T [H] [X]^-1`` from its own
+    equations (10) and the kinetic energy, not in closed form, and nothing in this package
+    reproduces it.
     """
     phi = 12.0 * EI / (shear_ga_n * L * L)
     d = EI / (L ** 3 * (1.0 + phi))
