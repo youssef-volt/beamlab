@@ -419,6 +419,50 @@ What it means for a bracket: at 12 mm of depth, which is where this one sits, ro
 together take 0.4% off the first mode and 3.3% off the third. The Euler-Bernoulli number is fine at
 this section and the reason to move off it is mass, not shear.
 
+## A shear-flexible element, and why the obvious fix is worse
+
+The Limits have said since the shear section that the correction on a held Euler-Bernoulli shape is
+what the higher modes need past 40 mm of depth, where it is 2% low at mode 3, and that a real
+Timoshenko element is what would close that. So here is one. `element_stiffness_timoshenko` gives
+the two-node element a shear rigidity `kGA`, which leaves one parameter, `Phi = 12 EI / (kGA L^2)`,
+scaling the bending terms and shifting the slope terms. For a uniform element with a nodal load it
+is exact for the static deflection of a Timoshenko beam, so it is an element and not another
+correction on a borrowed shape.
+
+Against the exact Timoshenko series for the same simply supported beam, at mode 3:
+
+```bash
+python3 -m beamlab shear-element
+```
+```
+| Depth (mm) | d/L | correction (Hz) | shear-flexible element (Hz) | exact Timoshenko (Hz) | correction error | element error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 0.048 | 3824.9 | 3819.3 | 3820.8 | +0.11% | -0.04% |
+| 20 | 0.080 | 6025.9 | 6003.0 | 6021.0 | +0.08% | -0.30% |
+| 40 | 0.160 | 9647.2 | 9521.9 | 9841.8 | -1.98% | -3.25% |
+| 60 | 0.240 | 10959.8 | 10671.8 | 11844.8 | -7.47% | -9.90% |
+```
+
+The element is worse than the correction it was meant to replace, and it gets worse as the beam gets
+deeper. At 40 mm the correction is 1.98% low and the element 3.25% low; at 60 mm, 7.47% against
+9.90%. Mode 1 does not see it at all - the last column of the first-mode table above is within 0.3%
+at every depth - which is exactly why a first-mode check would have declared this element correct.
+
+The mechanism is in the pairing, not in the stiffness. The stiffness is consistent with a shear
+field, and the mass matrix it is assembled with is the Euler-Bernoulli consistent mass plus rotary
+inertia, which contains no shear field at all. That mass is what the old stiffness wanted; against
+this one the element carries too little inertia for the shear it now allows, so it goes soft as the
+depth grows, and the error is negative and larger than the one it set out to remove. A consistent
+mass matrix that belongs to the same element is what would fix it - the `(1 + Phi)^2` form - and it
+is not in this package, because a form written from memory came out non-positive-definite and
+returned no frequencies at all. That is a matrix to take from a source and check two ways (positive
+definite, and reproducing the exact series on a fine mesh) before it is used, not one to arrive at
+by trying variations until it stops crashing.
+
+So the Limits entry that said a shear-flexible element was missing was half right: the element is
+here and measured, and on its own it makes the number it was aimed at worse. What is missing is the
+matching mass matrix, and that is now the specific thing the Limits name.
+
 ## Method
 
 Each element has two nodes and two degrees of freedom per node, deflection and slope, with the cubic
@@ -481,8 +525,14 @@ right for one answer and wrong for the other. `material_elements` is the honest 
 
 ## Limits
 
-- **Both halves of Timoshenko are in, and both are measured.** Shear deformation is still not in the
-  element model: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
+- **Both halves of Timoshenko are in, and both are measured, and the element that would finish the
+  job is measured too.** A shear-flexible element is in the package (`element_stiffness_timoshenko`,
+  `shear_ga_n` on `assemble` and `frequencies`) and it does **not** improve the higher modes: at mode
+  3 it is 3.25% low at 40 mm of depth and 9.90% low at 60 mm, against the correction's 1.98% and
+  7.47%, because the element's mass matrix carries no shear field to match its stiffness. What is
+  missing is that consistent mass, and it will not be added until it is checked positive definite
+  and shown to reproduce the exact Timoshenko series on a fine mesh. Shear deformation in the
+  element model is otherwise as it was: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
   and prices it, and that correction used the curvature quotient instead of the shear one until 19
   December, which made every drop it printed 6.3 times too large on this bracket. Corrected, shear
   costs 0.90% of the first mode at 12 mm of depth on a 250 mm beam, 3.76% at the tenth-of-the-length
@@ -551,7 +601,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 78 checks
+python3 tests/test_beamlab.py     # 84 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

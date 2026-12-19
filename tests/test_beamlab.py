@@ -360,6 +360,28 @@ check("the README quotes the rotary tables it measured",
 check("the shear section carries the corrected numbers and not the old ones",
       "0.90%" in _readme and "5.30%" not in _readme and "a third of the frequency is shear" not in _readme)
 
+# the shear-flexible element: the Limits said it was the missing piece, and the measurement says no
+_eb = beam.element_stiffness(1.0e4, 0.125)
+check("the shear-flexible element is the Euler-Bernoulli one at infinite shear rigidity",
+      all(np.allclose(beam.element_stiffness_timoshenko(1.0e4, kga, 0.125), _eb, rtol=1e-8)
+          for kga in (1.0e16, 1.0e18)))
+check("and a shear-flexible element carries less bending strain energy than the rigid one",
+      all(float(x @ beam.element_stiffness_timoshenko(1.0e4, kga, 0.125) @ x)
+          < float(x @ _eb @ x)
+          for kga in (1.0e5, 1.0e6) for x in ([0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 1.0, 0.03])))
+_se_rows = beam.shear_element_sweep(0.250, 0.020, 7850.0, 200e9, n_elements=64)
+_se_m1 = [r for r in _se_rows if r["mode"] == 1]
+_se_m3 = [r for r in _se_rows if r["mode"] == 3]
+check("the shear-flexible element leaves the first mode alone",
+      max(abs(r["element_error_pct"]) for r in _se_m1) < 0.5, _se_m1)
+check("the shear-flexible element is worse than the correction it was meant to replace",
+      all(abs(r["element_error_pct"]) > abs(r["correction_error_pct"]) for r in _se_m3[2:]), _se_m3)
+check("the mode-three error grows with depth, so it is not a constant offset",
+      abs(_se_m3[-1]["element_error_pct"]) > 5.0 * abs(_se_m3[0]["element_error_pct"]), _se_m3)
+_bad = [line for line in beam.shear_element_markdown(_se_rows, 3).splitlines()
+        if " ".join(line.split()) not in " ".join(_readme.split())]
+check("the README quotes the shear-element table it measured", not _bad, _bad)
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

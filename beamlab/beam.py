@@ -24,6 +24,30 @@ def element_stiffness(EI: float, L: float) -> np.ndarray:
     ])
 
 
+def element_stiffness_timoshenko(EI: float, shear_ga_n: float, L: float) -> np.ndarray:
+    """Element stiffness with the section free to shear, for a shear rigidity ``kGA``.
+
+    The element above assumes plane sections stay normal to the neutral axis, which is the
+    assumption a stubby beam breaks. Give the element a shear rigidity and the transverse
+    displacement splits into a bending part and a shear part; eliminating the shear strain at the
+    element level leaves the same four degrees of freedom with one parameter,
+
+        Phi = 12 EI / (kGA L^2),
+
+    the bending terms scaled by 1/(1+Phi) and the slope terms shifted by Phi. For a uniform element
+    with a nodal load this matrix is exact for the static deflection of a Timoshenko beam, which is
+    what makes it an element rather than another correction on an Euler-Bernoulli shape.
+    """
+    phi = 12.0 * EI / (shear_ga_n * L * L)
+    d = EI / (L ** 3 * (1.0 + phi))
+    return d * np.array([
+        [12.0, 6.0 * L, -12.0, 6.0 * L],
+        [6.0 * L, (4.0 + phi) * L * L, -6.0 * L, (2.0 - phi) * L * L],
+        [-12.0, -6.0 * L, 12.0, -6.0 * L],
+        [6.0 * L, (2.0 - phi) * L * L, -6.0 * L, (4.0 + phi) * L * L],
+    ])
+
+
 def element_mass(mass_per_m: float, L: float) -> np.ndarray:
     """The consistent mass matrix: the same shape functions as the stiffness, integrated."""
     return mass_per_m * L / 420.0 * np.array([
@@ -56,7 +80,8 @@ def element_mass_rotary(rotary_per_m: float, L: float) -> np.ndarray:
 
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
-             payload_node: int | None = None, rotary_per_m: float = 0.0):
+             payload_node: int | None = None, rotary_per_m: float = 0.0,
+             shear_ga_n: float = 0.0):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -75,7 +100,7 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
     ndof = 2 * (n_elements + 1)
     K = np.zeros((ndof, ndof))
     M = np.zeros((ndof, ndof))
-    ke = element_stiffness(EI, L)
+    ke = element_stiffness_timoshenko(EI, shear_ga_n, L) if shear_ga_n else element_stiffness(EI, L)
     me = element_mass(mass_per_m, L)
     if rotary_per_m:
         me = me + element_mass_rotary(rotary_per_m, L)
@@ -267,7 +292,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
-                rotary_per_m: float = 0.0):
+                rotary_per_m: float = 0.0, shear_ga_n: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -275,7 +300,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     clamp every other table uses.
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
-                    payload_node, rotary_per_m)
+                    payload_node, rotary_per_m, shear_ga_n)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):
@@ -949,3 +974,65 @@ def two_material_markdown(rows) -> str:
             r["first_hz_same_mass"], r["first_vs_same_mass"],
             r["tip_mm"], r["tip_mm_same_mass"], r["tip_vs_same_mass"]))
     return "\n".join(out)
+
+
+def shear_element_sweep(length_m: float, width_m: float, density: float, E_pa: float,
+                        depths_m=(0.012, 0.020, 0.040, 0.060), n_modes: int = 3,
+                        nu: float = 0.33, n_elements: int = 64,
+                        k_shear: float = 5.0 / 6.0):
+    """Does a shear-flexible element beat the fixed-shape correction? Measured, and it does not.
+
+    The Limits said a real Timoshenko element was what the higher modes needed past 40 mm of depth,
+    where the Rayleigh correction on a held Euler-Bernoulli shape is 2% low at mode 3 and 7.5% low
+    at 60 mm. ``element_stiffness_timoshenko`` is that element: exact for the static deflection of a
+    Timoshenko beam. Here it is against the exact Timoshenko series for the simply supported beam,
+    beside the correction it was meant to replace, at the same mesh.
+
+    It is worse at modes 2 and 3. The mechanism is in the pairing: the element's stiffness is
+    consistent with a shear field that its mass matrix does not contain - the Euler-Bernoulli
+    consistent mass is what the old stiffness wanted and is too light for this one - so the element
+    is too soft dynamically as the depth grows, and the error is negative and larger. Mode 1 does
+    not notice, which is why a first-mode check would have passed.
+    """
+    G = E_pa / (2.0 * (1.0 + nu))
+    rows = []
+    for depth in depths_m:
+        area = width_m * depth
+        inertia = width_m * depth ** 3 / 12.0
+        EI = E_pa * inertia
+        mass_per_m = density * area
+        rotary = density * inertia
+        shear_ga = k_shear * G * area
+        exact = exact_timoshenko_frequencies(length_m, EI, mass_per_m, rotary, E_pa, nu,
+                                             k_shear, n_modes)
+        rot = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported",
+                          rotary_per_m=rotary)
+        element = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported",
+                              rotary_per_m=rotary, shear_ga_n=shear_ga)
+        x, shapes = mode_shapes(n_elements, length_m, EI, mass_per_m, n_modes,
+                                "simply_supported", rotary)
+        for mode in range(n_modes):
+            S = shear_quotient(x, shapes[mode])
+            hybrid = rot[mode] / math.sqrt(1.0 + EI / shear_ga * S)
+            rows.append({
+                "depth_m": depth, "depth_over_length": depth / length_m, "mode": mode + 1,
+                "shear_ga_n": shear_ga, "phi_at_this_mesh": 12.0 * EI / (shear_ga * (length_m / n_elements) ** 2),
+                "f_correction_hz": hybrid, "f_element_hz": element[mode],
+                "f_exact_timoshenko_hz": exact[mode],
+                "correction_error_pct": 100.0 * (hybrid - exact[mode]) / exact[mode],
+                "element_error_pct": 100.0 * (element[mode] - exact[mode]) / exact[mode],
+            })
+    return rows
+
+
+def shear_element_markdown(rows, mode: int = 3) -> str:
+    lines = ["| Depth (mm) | d/L | correction (Hz) | shear-flexible element (Hz) | exact Timoshenko (Hz) | correction error | element error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        if r["mode"] != mode:
+            continue
+        lines.append("| %.0f | %.3f | %.1f | %.1f | %.1f | %+.2f%% | %+.2f%% |" % (
+            1000.0 * r["depth_m"], r["depth_over_length"], r["f_correction_hz"],
+            r["f_element_hz"], r["f_exact_timoshenko_hz"], r["correction_error_pct"],
+            r["element_error_pct"]))
+    return "\n".join(lines)

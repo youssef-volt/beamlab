@@ -268,6 +268,14 @@ def cmd_rotary(args):
     return rows
 
 
+def cmd_shear_element(args):
+    """A shear-flexible element against the correction it was meant to replace."""
+    rows = beam.shear_element_sweep(args.length, args.width, args.density, args.e)
+    print(beam.shear_element_markdown(rows, 3))
+    print("")
+    print(beam.shear_element_markdown(rows, 1))
+
+
 def cmd_bracket(args):
     """The same bracket as its thickness changes: the mass-versus-stiffness trade."""
     thicknesses = [args.thickness * f for f in (0.5, 0.75, 1.0, 1.5, 2.0)]
@@ -335,6 +343,13 @@ def build_parser():
     v.add_argument("--out", default="results")
     v.add_argument("--json", action="store_true")
     v.set_defaults(func=cmd_verify)
+    se = sub.add_parser("shear-element", help="does a shear-flexible element beat the correction?")
+    se.add_argument("--length", type=float, default=0.250)
+    se.add_argument("--width", type=float, default=0.020)
+    se.add_argument("--density", type=float, default=7850.0)
+    se.add_argument("-e", "--e", dest="e", type=float, default=200e9)
+    se.set_defaults(func=cmd_shear_element)
+
     b = sub.add_parser("bracket", help="mass against stiffness as the section thickens")
     b.add_argument("--length", type=float, default=0.25)
     b.add_argument("--width", type=float, default=0.030)
