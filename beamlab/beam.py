@@ -45,10 +45,10 @@ def element_stiffness_timoshenko(EI: float, shear_ga_n: float, L: float) -> np.n
                                     [-12, -6L, 12, -6L], [6L, 2L^2 - 12 beta, -6L, 4L^2 + 12 beta]]
 
     with ``beta = EI / (kGA)``; since ``Phi = 12 beta / L^2`` the two are the same matrix, and the
-    suite checks it entry by entry rather than by inspection. Their consistent mass matrix is what
-    this element does not have yet: the paper gives it as ``rho A [X]^-T [H] [X]^-1`` from its own
-    equations (10) and the kinetic energy, not in closed form, and nothing in this package
-    reproduces it.
+    suite checks it entry by entry rather than by inspection. Their consistent mass matrix is
+    ``element_mass_timoshenko``, built from the same static solution: pass ``timoshenko_mass=True``
+    to ``assemble`` or ``frequencies`` to pair the element with it, which is what makes the higher
+    modes converge to the exact series rather than below it.
     """
     phi = 12.0 * EI / (shear_ga_n * L * L)
     d = EI / (L ** 3 * (1.0 + phi))
@@ -90,10 +90,48 @@ def element_mass_rotary(rotary_per_m: float, L: float) -> np.ndarray:
     ])
 
 
+def element_mass_timoshenko(mass_per_m: float, rotary_per_m: float, EI: float,
+                            shear_ga_n: float, L: float, quadrature: int = 40) -> np.ndarray:
+    """The consistent mass matrix that belongs to the shear-flexible element, by quadrature.
+
+    Davis, Henshell and Warburton give this matrix as ``rho A [X]^-T [H] [X]^-1`` from their own
+    equations rather than in closed form, so it is built here the way they build it: their static
+    solution gives the transverse displacement and the cross-section rotation as functions of the
+    four end displacements,
+
+        w(x)  = a1 x^3/(6EI) + a2 x^2/(2EI) + a3 x - a1 x/(kGA) + a4
+        th(x) = a1 x^2/(2EI) + a2 x/EI + a3,
+
+    with ``[X]`` the map from those constants to the end displacements and ``[H]`` the kinetic energy
+    integrated along the element. Here ``[X]^-1`` is taken once and the two shape functions are
+    integrated by Gauss quadrature, which is the same matrix without printing it.
+
+    The shape functions satisfy the interpolation condition exactly - each returns one at the end
+    displacement it belongs to and zero at the others - and the suite checks that, because it is what
+    a wrong ``[X]`` would break.
+    """
+    X = np.array([
+        [0.0, 0.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [L ** 3 / (6.0 * EI) - L / shear_ga_n, L * L / (2.0 * EI), L, 1.0],
+        [L * L / (2.0 * EI), L / EI, 1.0, 0.0],
+    ])
+    Xi = np.linalg.inv(X)
+    xs, ws = np.polynomial.legendre.leggauss(quadrature)
+    xs = 0.5 * L * (xs + 1.0)
+    ws = 0.5 * L * ws
+    M = np.zeros((4, 4))
+    for x, wgt in zip(xs, ws):
+        nw = np.array([x ** 3 / (6.0 * EI) - x / shear_ga_n, x * x / (2.0 * EI), x, 1.0]) @ Xi
+        nth = np.array([x * x / (2.0 * EI), x / EI, 1.0, 0.0]) @ Xi
+        M += wgt * (mass_per_m * np.outer(nw, nw) + rotary_per_m * np.outer(nth, nth))
+    return M
+
+
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
              payload_node: int | None = None, rotary_per_m: float = 0.0,
-             shear_ga_n: float = 0.0):
+             shear_ga_n: float = 0.0, timoshenko_mass: bool = False):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -113,9 +151,13 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
     K = np.zeros((ndof, ndof))
     M = np.zeros((ndof, ndof))
     ke = element_stiffness_timoshenko(EI, shear_ga_n, L) if shear_ga_n else element_stiffness(EI, L)
-    me = element_mass(mass_per_m, L)
-    if rotary_per_m:
-        me = me + element_mass_rotary(rotary_per_m, L)
+    if shear_ga_n and timoshenko_mass:
+        # the mass that belongs to the shear-flexible stiffness: the paper's consistent matrix
+        me = element_mass_timoshenko(mass_per_m, rotary_per_m, EI, shear_ga_n, L)
+    else:
+        me = element_mass(mass_per_m, L)
+        if rotary_per_m:
+            me = me + element_mass_rotary(rotary_per_m, L)
     for e in range(n_elements):
         dofs = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
         for a in range(4):
@@ -304,7 +346,8 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
-                rotary_per_m: float = 0.0, shear_ga_n: float = 0.0):
+                rotary_per_m: float = 0.0, shear_ga_n: float = 0.0,
+                timoshenko_mass: bool = False):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -312,7 +355,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     clamp every other table uses.
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
-                    payload_node, rotary_per_m, shear_ga_n)
+                    payload_node, rotary_per_m, shear_ga_n, timoshenko_mass)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):
@@ -1021,6 +1064,8 @@ def shear_element_sweep(length_m: float, width_m: float, density: float, E_pa: f
                           rotary_per_m=rotary)
         element = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported",
                               rotary_per_m=rotary, shear_ga_n=shear_ga)
+        consistent = frequencies(n_elements, length_m, EI, mass_per_m, n_modes, "simply_supported",
+                                 rotary_per_m=rotary, shear_ga_n=shear_ga, timoshenko_mass=True)
         x, shapes = mode_shapes(n_elements, length_m, EI, mass_per_m, n_modes,
                                 "simply_supported", rotary)
         for mode in range(n_modes):
@@ -1030,21 +1075,23 @@ def shear_element_sweep(length_m: float, width_m: float, density: float, E_pa: f
                 "depth_m": depth, "depth_over_length": depth / length_m, "mode": mode + 1,
                 "shear_ga_n": shear_ga, "phi_at_this_mesh": 12.0 * EI / (shear_ga * (length_m / n_elements) ** 2),
                 "f_correction_hz": hybrid, "f_element_hz": element[mode],
+                "f_consistent_hz": consistent[mode],
                 "f_exact_timoshenko_hz": exact[mode],
                 "correction_error_pct": 100.0 * (hybrid - exact[mode]) / exact[mode],
                 "element_error_pct": 100.0 * (element[mode] - exact[mode]) / exact[mode],
+                "consistent_error_pct": 100.0 * (consistent[mode] - exact[mode]) / exact[mode],
             })
     return rows
 
 
 def shear_element_markdown(rows, mode: int = 3) -> str:
-    lines = ["| Depth (mm) | d/L | correction (Hz) | shear-flexible element (Hz) | exact Timoshenko (Hz) | correction error | element error |",
-             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    lines = ["| Depth (mm) | d/L | correction (Hz) | element, Euler mass (Hz) | element, its own mass (Hz) | exact Timoshenko (Hz) | correction error | element error | consistent error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         if r["mode"] != mode:
             continue
-        lines.append("| %.0f | %.3f | %.1f | %.1f | %.1f | %+.2f%% | %+.2f%% |" % (
+        lines.append("| %.0f | %.3f | %.1f | %.1f | %.1f | %.1f | %+.2f%% | %+.2f%% | %+.2f%% |" % (
             1000.0 * r["depth_m"], r["depth_over_length"], r["f_correction_hz"],
-            r["f_element_hz"], r["f_exact_timoshenko_hz"], r["correction_error_pct"],
-            r["element_error_pct"]))
+            r["f_element_hz"], r["f_consistent_hz"], r["f_exact_timoshenko_hz"],
+            r["correction_error_pct"], r["element_error_pct"], r["consistent_error_pct"]))
     return "\n".join(lines)

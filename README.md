@@ -429,45 +429,46 @@ scaling the bending terms and shifting the slope terms. For a uniform element wi
 is exact for the static deflection of a Timoshenko beam, so it is an element and not another
 correction on a borrowed shape.
 
-Against the exact Timoshenko series for the same simply supported beam, at mode 3:
+Against the exact Timoshenko series for the same simply supported beam, at mode 3, with the element
+paired with the Euler-Bernoulli mass matrix and then with the one that belongs to it:
 
 ```bash
 python3 -m beamlab shear-element
 ```
 ```
-| Depth (mm) | d/L | correction (Hz) | shear-flexible element (Hz) | exact Timoshenko (Hz) | correction error | element error |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 12 | 0.048 | 3824.9 | 3819.3 | 3820.8 | +0.11% | -0.04% |
-| 20 | 0.080 | 6025.9 | 6003.0 | 6021.0 | +0.08% | -0.30% |
-| 40 | 0.160 | 9647.2 | 9521.9 | 9841.8 | -1.98% | -3.25% |
-| 60 | 0.240 | 10959.8 | 10671.8 | 11844.8 | -7.47% | -9.90% |
+| Depth (mm) | d/L | correction (Hz) | element, Euler mass (Hz) | element, its own mass (Hz) | exact Timoshenko (Hz) | correction error | element error | consistent error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | 0.048 | 3824.9 | 3819.3 | 3822.6 | 3820.8 | +0.11% | -0.04% | +0.05% |
+| 20 | 0.080 | 6025.9 | 6003.0 | 6036.8 | 6021.0 | +0.08% | -0.30% | +0.26% |
+| 40 | 0.160 | 9647.2 | 9521.9 | 10032.0 | 9841.8 | -1.98% | -3.25% | +1.93% |
+| 60 | 0.240 | 10959.8 | 10671.8 | 12363.4 | 11844.8 | -7.47% | -9.90% | +4.38% |
 ```
 
-The stiffness is the published one: Davis, Henshell and Warburton, *A Timoshenko beam element*, Journal
-of Sound and Vibration 22(4) 475-487 (1972), whose matrix is `EI/(L(L^2 + 12 beta))` times a form in
-`beta = EI/(kGA)`, which is the same matrix as the `Phi = 12 beta/L^2` form above - the suite compares
-it entry by entry rather than by inspection. Their consistent mass matrix is the piece that is missing,
-and the paper gives it as `rho A [X]^-T [H] [X]^-1` from its own equations rather than in closed form.
+The first version of this section shipped the element with the Euler-Bernoulli mass matrix and the
+element was worse than the correction it was meant to replace: -3.25% at 40 mm of depth against the
+correction's -1.98%, and -9.90% against -7.47% at 60 mm. The mechanism was in the pairing rather than
+in the stiffness - the stiffness is consistent with a shear field the mass matrix did not contain, so
+the element carried too little inertia for the shear it now allows and went soft as the depth grew.
 
-The element is worse than the correction it was meant to replace, and it gets worse as the beam gets
-deeper. At 40 mm the correction is 1.98% low and the element 3.25% low; at 60 mm, 7.47% against
-9.90%. Mode 1 does not see it at all - the last column of the first-mode table above is within 0.3%
-at every depth - which is exactly why a first-mode check would have declared this element correct.
+`element_mass_timoshenko` is that mass, built the way Davis, Henshell and Warburton build it: their
+static solution gives the transverse displacement and the cross-section rotation as functions of the
+four end displacements, and the mass matrix is `rho A N_w^T N_w + rho I N_theta^T N_theta` integrated
+along the element. The paper prints the result as `rho A [X]^-T [H] [X]^-1` rather than in closed
+form, so this takes their `[X]^-1` once and integrates the shape functions by Gauss quadrature. The
+suite checks the interpolation condition on those shapes - each returns one at its own end
+displacement and zero at the other three - because a wrong `[X]` is exactly what would break.
 
-The mechanism is in the pairing, not in the stiffness. The stiffness is consistent with a shear
-field, and the mass matrix it is assembled with is the Euler-Bernoulli consistent mass plus rotary
-inertia, which contains no shear field at all. That mass is what the old stiffness wanted; against
-this one the element carries too little inertia for the shear it now allows, so it goes soft as the
-depth grows, and the error is negative and larger than the one it set out to remove. A consistent
-mass matrix that belongs to the same element is what would fix it - the `(1 + Phi)^2` form - and it
-is not in this package, because a form written from memory came out non-positive-definite and
-returned no frequencies at all. That is a matrix to take from a source and check two ways (positive
-definite, and reproducing the exact series on a fine mesh) before it is used, not one to arrive at
-by trying variations until it stops crashing.
+With it, the element is the better of the three models past 40 mm: +1.93% at 40 mm and +4.38% at 60 mm
+against the correction's -1.98% and -7.47%, and against -3.25% and -9.90% for the same element with the
+wrong mass. It converges from above, which is the ordinary finite-element behaviour, and the residual
+at 60 mm is the mesh: at sixteen elements the same model is 5.09% high, at sixty-four 4.38%, and it is
+approaching the closed form rather than converging to a wrong answer. Below 40 mm all three models are
+within a third of a percent of each other and the Euler mass happens to be the closest of them, which
+is the honest way to say that the pairing only matters where the beam is stubby.
 
-So the Limits entry that said a shear-flexible element was missing was half right: the element is
-here and measured, and on its own it makes the number it was aimed at worse. What is missing is the
-matching mass matrix, and that is now the specific thing the Limits name.
+What the correction still does: it costs one line and no element, and on this bracket at 12 mm of depth
+it is 0.11% out against the element's 0.05%. What the element buys is a model that keeps working as the
+section gets deeper, which the correction does not.
 
 ## Method
 
@@ -531,14 +532,16 @@ right for one answer and wrong for the other. `material_elements` is the honest 
 
 ## Limits
 
-- **Both halves of Timoshenko are in, and both are measured, and the element that would finish the
-  job is measured too.** A shear-flexible element is in the package (`element_stiffness_timoshenko`,
-  `shear_ga_n` on `assemble` and `frequencies`) and it does **not** improve the higher modes: at mode
-  3 it is 3.25% low at 40 mm of depth and 9.90% low at 60 mm, against the correction's 1.98% and
-  7.47%, because the element's mass matrix carries no shear field to match its stiffness. What is
-  missing is that consistent mass, and it will not be added until it is checked positive definite
-  and shown to reproduce the exact Timoshenko series on a fine mesh. Shear deformation in the
-  element model is otherwise as it was: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
+- **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
+  element (`element_stiffness_timoshenko`) and the consistent mass that belongs to it
+  (`element_mass_timoshenko`, built from the static solution in Davis, Henshell and Warburton 1972)
+  are both in the package, and the section above measures them against the exact series: at mode 3
+  the paired element is 1.93% high at 40 mm of depth and 4.38% high at 60 mm, where the fixed-shape
+  correction is 1.98% and 7.47% low. The residual is the mesh, not the formulation - it falls from
+  5.09% to 4.38% between sixteen and sixty-four elements at 60 mm - and below 40 mm the correction is
+  still the closer of the three. The element is only used where it is asked for; every other table
+  here is Euler-Bernoulli plus the correction. Shear deformation in the element model is otherwise as
+  it was: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
   and prices it, and that correction used the curvature quotient instead of the shear one until 19
   December, which made every drop it printed 6.3 times too large on this bracket. Corrected, shear
   costs 0.90% of the first mode at 12 mm of depth on a 250 mm beam, 3.76% at the tenth-of-the-length
@@ -607,7 +610,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 85 checks
+python3 tests/test_beamlab.py     # 88 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

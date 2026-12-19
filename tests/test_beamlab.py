@@ -395,6 +395,31 @@ _paper = _EI / (_L * (_L * _L + 12 * _beta)) * np.array([
 check("the shear-flexible stiffness is the Davis-Henshell-Warburton matrix entry by entry",
       np.allclose(beam.element_stiffness_timoshenko(_EI, _kGA, _L), _paper, rtol=0.0, atol=1e-12))
 
+# the consistent mass that belongs to the shear-flexible element, and the pairing it makes
+_m = beam.element_mass_timoshenko(1.0, 1.0e-6, 1.0e4, 2.0e6, 0.125)
+check("the Timoshenko mass matrix is positive definite",
+      np.linalg.eigvalsh(_m).min() > 0.0, np.linalg.eigvalsh(_m))
+# the interpolation condition on the paper's shape functions: each is one at its own end and zero at
+# the others, which is what a wrong [X] would break
+_X = np.array([[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0],
+               [0.125 ** 3 / (6.0 * 1.0e4) - 0.125 / 2.0e6, 0.125 ** 2 / (2.0 * 1.0e4), 0.125, 1.0],
+               [0.125 ** 2 / (2.0 * 1.0e4), 0.125 / 1.0e4, 1.0, 0.0]])
+_Xi = np.linalg.inv(_X)
+_nw_end = [np.array([x ** 3 / (6.0 * 1.0e4) - x / 2.0e6, x * x / (2.0 * 1.0e4), x, 1.0]) @ _Xi
+           for x in (0.0, 0.125)]
+_nth_end = [np.array([x * x / (2.0 * 1.0e4), x / 1.0e4, 1.0, 0.0]) @ _Xi for x in (0.0, 0.125)]
+check("the shape functions interpolate the end displacements exactly",
+      np.allclose(_nw_end[0], [1.0, 0.0, 0.0, 0.0]) and np.allclose(_nw_end[1], [0.0, 0.0, 1.0, 0.0])
+      and np.allclose(_nth_end[0], [0.0, 1.0, 0.0, 0.0]) and np.allclose(_nth_end[1], [0.0, 0.0, 0.0, 1.0]),
+      (_nw_end, _nth_end))
+# and the pairing: at 60 mm the element with its own mass is closer to the closed form than the same
+# element with the Euler-Bernoulli one, which was the whole point of building it
+_pair = beam.shear_element_sweep(0.250, 0.020, 7850.0, 200e9, n_elements=64)
+_deep = [r for r in _pair if r["mode"] == 3][-1]
+check("the consistent mass halves the mode-three error at 60 mm of depth",
+      abs(_deep["consistent_error_pct"]) < abs(_deep["element_error_pct"]) / 2.0
+      and _deep["consistent_error_pct"] > 0.0 > _deep["element_error_pct"], _deep)
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
