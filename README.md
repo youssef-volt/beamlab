@@ -537,14 +537,13 @@ of freedom at the tip. On this bracket with a 0.1 kg payload:
 ```
 | payload centre of mass | first mode | against on-axis |
 | ---: | ---: | ---: |
-| 0 mm | 44.54 Hz | +0.0% |
-| 10 mm | 44.50 Hz | -0.1% |
-| 20 mm | 44.37 Hz | -0.4% |
-| 50 mm | 43.48 Hz | -2.4% |
-| 100 mm | 40.50 Hz | -9.1% |
-```
+| 0 mm | 95.82 Hz | +0.0% |
+| 10 mm | 95.72 Hz | -0.1% |
+| 20 mm | 95.41 Hz | -0.4% |
+| 50 mm | 93.31 Hz | -2.6% |
+| 100 mm | 86.37 Hz | -9.9% |
 
-Ten millimetres is nothing and a hundred is 9% of the first mode, which is the difference
+Ten millimetres is nothing and a hundred is 10% of the first mode, which is the difference
 between a payload bolted flat to the face and one standing on a bracket.
 
 ## Limits
@@ -592,7 +591,7 @@ between a payload bolted flat to the face and one standing on a bracket.
   bolt pattern, and the estimate `f/sqrt(1 + 3EI/(kL))` is optimistic by 15% once the root is soft.
 - **The tip mass is a point mass with no rotary inertia.** The offset that would give it rotary inertia is in the element model now
   (`tip_offset_m`), and the section above prices it: a 0.1 kg payload whose centre of mass
-  sits 100 mm off the axis takes the first mode from 44.54 Hz to 40.50 Hz, 9.1%, while at
+  sits 100 mm off the axis takes the first mode from 95.82 Hz to 86.37 Hz, 9.9%, while at
   10 mm it is worth 0.1%. So the assumption is fine for a payload bolted to the face and
   wrong for one standing on a bracket.
 `tip_mass` adds a mass at the free end and
@@ -633,7 +632,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 91 checks
+python3 tests/test_beamlab.py     # 93 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

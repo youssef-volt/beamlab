@@ -51,6 +51,23 @@ def cmd_tipmass(args):
     """A mass on the end of the bracket: what it costs the first mode, and the model's own check."""
     sec = section.rectangle(args.width, args.thickness, args.density)
     EI = args.modulus * sec["I_m4"]
+    if args.tip_offset is not None:
+        rows = beam.tip_offset_sweep(args.length, EI, sec["mass_per_m"], args.tip_mass)
+        print("Payload of %.0f g with its centre of mass at each height above the neutral axis. "
+              "There is no closed form beside this table: the one the mass table uses is a point "
+              "mass with no rotary inertia, which is the assumption being priced."
+              % (1000 * args.tip_mass))
+        print("")
+        print(beam.tip_offset_markdown(rows))
+        print("")
+        if args.json:
+            print(json.dumps(rows, indent=1))
+        elif getattr(args, "out", None):
+            os.makedirs(args.out, exist_ok=True)
+            with open(os.path.join(args.out, "tip_offset.json"), "w") as fh:
+                json.dump({"section": sec, "EI_nm2": EI, "tip_mass_kg": args.tip_mass,
+                           "rows": rows}, fh, indent=1)
+        return rows
     rows = beam.tip_mass_sweep(args.length, EI, sec["mass_per_m"])
     print("| tip mass / beam mass | tip mass | first mode, 32 elements | first mode, 4 elements |"
           " closed form | error, 32 elements | error, 4 elements |")
@@ -367,6 +384,12 @@ def build_parser():
     t.add_argument("--thickness", type=float, default=0.012, help="section thickness, m")
     t.add_argument("--modulus", type=float, default=69.0e9)
     t.add_argument("--density", type=float, default=2700.0)
+    t.add_argument("--tip-offset", type=float, default=None,
+                   help="payload centre of mass above the neutral axis, m: prints the offset sweep "
+                        "instead of the mass sweep, because the closed form beside the mass table has "
+                        "no rotary inertia to compare against")
+    t.add_argument("--tip-mass", type=float, default=0.1,
+                   help="the payload the offset sweep is run with, kg")
     t.add_argument("--out", default="results")
     t.add_argument("--json", action="store_true")
     t.set_defaults(func=cmd_tipmass)

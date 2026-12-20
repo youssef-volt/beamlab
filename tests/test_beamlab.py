@@ -421,13 +421,24 @@ check("the consistent mass halves the mode-three error at 60 mm of depth",
       and _deep["consistent_error_pct"] > 0.0 > _deep["element_error_pct"], _deep)
 
 # a payload whose centre of mass sits off the axis brings rotary inertia m h^2 with it
-_off = beam.tip_offset_sweep()
+_off_sec = section.rectangle(0.030, 0.012, 2700.0)
+_off = beam.tip_offset_sweep(0.25, 69.0e9 * _off_sec["I_m4"], _off_sec["mass_per_m"], 0.1)
 check("the payload offset is rotary inertia and it only ever lowers the mode",
       [r["offset_m"] for r in _off] == [0.0, 0.01, 0.02, 0.05, 0.10]
       and _off[0]["drop_pct"] == 0.0
       and all(b["f1_hz"] < a["f1_hz"] for a, b in zip(_off, _off[1:])))
 check("and a hundred millimetres of offset is worth more than a rounding difference",
       _off[-1]["drop_pct"] < -5.0, _off[-1]["drop_pct"])
+# the knob is reachable from the command line, which is what makes it a tool and not a library call
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    cli(["tipmass", "--tip-offset", "0.1", "--json", "--out", tempfile.mkdtemp()])
+_cli_out = _buf.getvalue()
+check("the tipmass command prints the offset sweep when asked for one",
+      "| payload centre of mass | first mode | against on-axis |" in _cli_out
+      and "| 100 mm | 86.37 Hz | -9.9% |" in _cli_out, _cli_out[:200])
+check("and says why there is no closed form beside it",
+      "no rotary inertia" in _cli_out)
 _readme_off = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "README.md")).read()
 check("the README quotes the whole offset table",
