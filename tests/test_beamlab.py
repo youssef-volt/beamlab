@@ -229,6 +229,7 @@ check("the README quotes the specific stiffnesses that make the two models agree
       "%.1f against %.1f GPa cm3/g" % (_spec[0], _spec[1]) in _flat, (_spec[0], _spec[1]))
 
 stated = re.search(r"#\s*(\d+) checks", readme)
+_readme_bolt = readme
 # a payload inside the span: validated by the two cases that do have a closed form
 _pay_len, _pay_EI, _pay_m = 0.250, 69.0e9 * 0.030 * 0.012 ** 3 / 12.0, 2700.0 * 0.030 * 0.012
 _pay = beam.payload_sweep(_pay_len, _pay_EI, _pay_m, 0.5)
@@ -464,6 +465,26 @@ check("and past 40 mm the consistent-mass element is the one to ask for",
 check("the README quotes the whole advice table",
       all(line in _readme_off for line in
           beam.model_choice_markdown(_choice).splitlines() if line.startswith("|")))
+
+# --- the bolt joint: the rigid limit has to be the published number, or the model is wrong
+_bolt = beam.bolt_sweep()
+_rigid = beam.frequencies(32, 0.25, 298.08, 0.972, 1, "cantilever", tip_mass_kg=0.1,
+                          tip_offset_m=0.10)[0]
+check("a rigid bolt spring reproduces the offset table's 86.37 Hz",
+      abs(_rigid - 86.37) < 0.01 and abs(_bolt[-1]["f1_hz"] - _rigid) < 0.05,
+      (_rigid, _bolt[-1]["f1_hz"]))
+check("the joint only ever softens the first mode",
+      all(_bolt[i]["f1_hz"] < _bolt[i + 1]["f1_hz"] for i in range(len(_bolt) - 1))
+      and all(r["drop_pct"] <= 0.0 for r in _bolt),
+      [(r["k_nm_per_rad"], r["f1_hz"]) for r in _bolt])
+check("a joint twice the beam's own stiffness costs under half a percent",
+      min(r["drop_pct"] for r in _bolt if r["joint_over_beam"] >= 2.0) > -0.5,
+      [r for r in _bolt if r["joint_over_beam"] >= 2.0])
+check("and a soft one replaces the bending mode with the payload's own rotation",
+      _bolt[0]["f1_hz"] < 0.5 * _rigid and abs(_bolt[0]["f2_hz"] - 96.1) < 1.0, _bolt[0])
+check("the README quotes the bolt table the code produces",
+      all(line in _readme_bolt for line in beam.bolt_markdown(_bolt, _rigid).splitlines()
+          if line.startswith("|")))
 
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",

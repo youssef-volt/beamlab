@@ -577,6 +577,43 @@ Euler-Bernoulli consistent mass the old stiffness wanted, is worse than the corr
 points, -3.25% and -9.90%. It is only the *pairing* that wins. That is the mechanism the section
 above describes, and the advice is about the pairing rather than about the element.
 
+## The joint the payload hangs on, and how soft it has to be to matter
+
+The Limits say the tip mass has "no bolt compliance between it and the beam". That is the last of the
+three omissions the payload section names, and it is the one with a degree of freedom in it: the
+payload can turn on the bolt, the beam's tip can turn under it, and a spring between the two is what a
+real joint is. The model puts the payload's rotary inertia on a degree of freedom of its own and ties
+it to the beam's tip slope through that spring, so a rigid spring has to give the published number -
+86.37 Hz - or the model is wrong.
+
+<!-- bolt:start -->
+| bolt-joint stiffness | over the beam's own 4EI/L | first mode | against a rigid joint | second mode |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 N m/rad | 0.002 | 15.85 Hz | -81.7% | 96.1 Hz |
+| 30 N m/rad | 0.006 | 27.21 Hz | -68.5% | 96.7 Hz |
+| 100 N m/rad | 0.021 | 47.91 Hz | -44.5% | 99.4 Hz |
+| 300 N m/rad | 0.063 | 71.72 Hz | -17.0% | 112.3 Hz |
+| 1000 N m/rad | 0.210 | 83.25 Hz | -3.6% | 163.5 Hz |
+| 3000 N m/rad | 0.629 | 85.46 Hz | -1.0% | 231.1 Hz |
+| 10000 N m/rad | 2.097 | 86.11 Hz | -0.3% | 290.0 Hz |
+| 100000 N m/rad | 20.968 | 86.34 Hz | -0.0% | 327.4 Hz |
+
+A rigid joint gives 86.37 Hz, which is the offset table's own number.
+<!-- bolt:end -->
+
+The answer is that the assumption holds for a joint that is bolted and fails for one that is merely
+screwed down. A joint at 10 kN m/rad is twice the beam's own rotational stiffness and costs 0.3% of the
+first mode; at 1 kN m/rad, a fifth of the beam's, it costs 3.6%; at 300 N m/rad, a sixteenth, 17%.
+Below that the payload's rotation stops riding on the beam and becomes the first mode of its own,
+which is why the first column of the table falls away and the second climbs: the two modes cross over
+and the 96 Hz bending mode is no longer the lowest one. A joint an order of magnitude softer than the
+beam it holds does not hold it.
+
+So the Limits' omission is worth 0.3% for a bolted payload and worth the whole answer for a soft one,
+and the number that decides which is the joint's rotational stiffness divided by the beam's own
+4EI/L - 0.002 at the soft end of this table and 21 at the hard end. Nothing here measures a bolt
+pattern, and a single M4 through a plastic boss is not in this table's stiff half.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -631,7 +668,11 @@ above describes, and the advice is about the pairing rather than about the eleme
   wrong for one standing on a bracket.
 `tip_mass` adds a mass at the free end and
   nothing else: no offset of the payload's centre of mass above or below the neutral axis, no
-  rotational inertia about its own centre, no bolt compliance between it and the beam. A real motor
+  rotational inertia about its own centre. The bolt compliance is priced in the section above: a
+  rotational spring between the payload's own rotation and the beam's tip slope, which reproduces
+  86.37 Hz at a rigid spring and costs 0.3% at a joint twice the beam's own 4EI/L, 3.6% at a fifth of
+  it and 17% at a sixteenth. The payload's rotation becomes the first mode below that, so the model is
+  for a bolted joint and not for a soft one. A real motor
   hangs off the end with all three, and each of them moves the mode again. A payload can also sit on any
   node along the span (`payload`), and it is still one lumped mass: no rotary inertia, no offset of
   its centre of mass above the neutral axis, no bolt compliance. The closed form covers only the tip,
@@ -660,6 +701,9 @@ python3 -m beamlab tipmass --json
 # 3b. rotary inertia, mode by mode, against the Timoshenko closed forms
 python3 -m beamlab rotary
 
+# 3d. the bolt joint the payload hangs on, from rigid to soft
+python3 -m beamlab bolt
+
 # 3c. a steel root on an aluminium tip, against the one-modulus model of the same beam
 python3 -m beamlab materials
 
@@ -667,7 +711,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 97 checks
+python3 tests/test_beamlab.py     # 102 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

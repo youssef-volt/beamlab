@@ -285,6 +285,27 @@ def cmd_rotary(args):
     return rows
 
 
+def cmd_bolt(args):
+    """The payload's joint: what a bolt's compliance costs the first mode, and where it stops mattering."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rigid = beam.frequencies(args.elements, args.length, EI, sec["mass_per_m"], 1, "cantilever",
+                             tip_mass_kg=args.tip_mass, tip_offset_m=args.tip_offset)[0]
+    rows = beam.bolt_sweep(args.length, EI, sec["mass_per_m"], args.tip_mass, args.tip_offset,
+                           n_elements=args.elements)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "bolt.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "tip_mass_kg": args.tip_mass,
+                       "offset_m": args.tip_offset, "rigid_hz": rigid, "rows": rows},
+                      fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.bolt_markdown(rows, rigid))
+    return rows
+
+
 def cmd_shear_element(args):
     """A shear-flexible element against the correction it was meant to replace."""
     rows = beam.shear_element_sweep(args.length, args.width, args.density, args.e)
@@ -393,6 +414,18 @@ def build_parser():
     t.add_argument("--out", default="results")
     t.add_argument("--json", action="store_true")
     t.set_defaults(func=cmd_tipmass)
+    bl = sub.add_parser("bolt", help="the payload's joint stiffness, and what it costs the first mode")
+    bl.add_argument("--length", type=float, default=0.25)
+    bl.add_argument("--width", type=float, default=0.030)
+    bl.add_argument("--thickness", type=float, default=0.012)
+    bl.add_argument("--modulus", type=float, default=69.0e9)
+    bl.add_argument("--density", type=float, default=2700.0)
+    bl.add_argument("--tip-offset", type=float, default=0.10)
+    bl.add_argument("--tip-mass", type=float, default=0.1)
+    bl.add_argument("--elements", type=int, default=32)
+    bl.add_argument("--out", default="results")
+    bl.add_argument("--json", action="store_true")
+    bl.set_defaults(func=cmd_bolt)
 
     pl = sub.add_parser("payload", help="the same payload moved along the span")
     pl.add_argument("--length", type=float, default=0.250)

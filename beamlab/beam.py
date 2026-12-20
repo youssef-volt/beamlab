@@ -132,7 +132,8 @@ def element_mass_timoshenko(mass_per_m: float, rotary_per_m: float, EI: float,
 def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
              payload_node: int | None = None, rotary_per_m: float = 0.0,
-             shear_ga_n: float = 0.0, timoshenko_mass: bool = False, tip_offset_m: float = 0.0):
+             shear_ga_n: float = 0.0, timoshenko_mass: bool = False, tip_offset_m: float = 0.0,
+             bolt_spring_nm_per_rad: float = 0.0):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -147,8 +148,11 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
     """
     if n_elements < 1:
         raise ValueError("a beam needs at least one element")
+    if bolt_spring_nm_per_rad > 0.0:
+        if not (tip_mass_kg > 0.0 and tip_offset_m > 0.0):
+            raise ValueError("a bolt spring needs a payload with rotary inertia to hang off it")
     L = length_m / n_elements
-    ndof = 2 * (n_elements + 1)
+    ndof = 2 * (n_elements + 1) + (1 if bolt_spring_nm_per_rad > 0.0 else 0)
     K = np.zeros((ndof, ndof))
     M = np.zeros((ndof, ndof))
     ke = element_stiffness_timoshenko(EI, shear_ga_n, L) if shear_ga_n else element_stiffness(EI, L)
@@ -169,8 +173,22 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
         M[2 * n_elements, 2 * n_elements] += tip_mass_kg
         if tip_offset_m:
             # a payload whose centre of mass sits off the neutral axis brings rotary inertia with it:
-            # I = m h^2 about the tip node, which lands on the rotational degree of freedom
-            M[2 * n_elements + 1, 2 * n_elements + 1] += tip_mass_kg * tip_offset_m * tip_offset_m
+            # I = m h^2 about the tip node. Bolted rigidly it lands on the tip's own rotational
+            # degree of freedom; through a bolt spring the payload turns on a degree of freedom of
+            # its own and the spring ties the two together, which is the serial compliance a real
+            # joint has and a rigid clamp does not.
+            inertia = tip_mass_kg * tip_offset_m * tip_offset_m
+            if bolt_spring_nm_per_rad > 0.0:
+                beam_rot = 2 * n_elements + 1
+                payload_rot = ndof - 1
+                k = bolt_spring_nm_per_rad
+                K[beam_rot, beam_rot] += k
+                K[payload_rot, payload_rot] += k
+                K[beam_rot, payload_rot] -= k
+                K[payload_rot, beam_rot] -= k
+                M[payload_rot, payload_rot] += inertia
+            else:
+                M[2 * n_elements + 1, 2 * n_elements + 1] += inertia
     if payload_mass_kg:
         if payload_node is None:
             raise ValueError("a payload mass needs the node it sits on")
@@ -352,7 +370,8 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
                 rotary_per_m: float = 0.0, shear_ga_n: float = 0.0,
-                timoshenko_mass: bool = False, tip_offset_m: float = 0.0):
+                timoshenko_mass: bool = False, tip_offset_m: float = 0.0,
+                bolt_spring_nm_per_rad: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -360,7 +379,8 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     clamp every other table uses.
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
-                    payload_node, rotary_per_m, shear_ga_n, timoshenko_mass, tip_offset_m=tip_offset_m)
+                    payload_node, rotary_per_m, shear_ga_n, timoshenko_mass,
+                    tip_offset_m=tip_offset_m, bolt_spring_nm_per_rad=bolt_spring_nm_per_rad)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):
@@ -491,6 +511,48 @@ def tip_offset_sweep(length_m: float = 0.25, EI: float = 70.0, mass_per_m: float
                                                                   mass_per_m, 1, "cantilever",
                                                                   tip_mass_kg=tip_mass_kg)[0] - 1.0))})
     return rows
+
+
+#: bolt-joint rotational stiffnesses the tip payload is priced at, N m/rad. The beam's own tip
+#: rotational stiffness is about 4 EI / L = 4770 N m/rad here, so the soft end of this list is a joint
+#: an order of magnitude more compliant than the beam it holds, and the stiff end is a solid bolted
+#: face.
+BOLT_SPRINGS = (10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 1e4, 1e5)
+
+
+def bolt_sweep(length_m: float = 0.25, EI: float = 298.08, mass_per_m: float = 0.972,
+               tip_mass_kg: float = 0.1, offset_m: float = 0.10, ks=BOLT_SPRINGS,
+               n_elements: int = 32):
+    """The first two modes against the stiffness of the joint that holds the payload on.
+
+    The Limits say the payload has "no bolt compliance between it and the beam". This puts a
+    rotational spring there: the payload turns on a degree of freedom of its own, with its own
+    rotary inertia m h^2, and the spring ties it to the beam's tip slope. The rigid limit is the
+    published model, so the first row has to be the 86.37 Hz the offset table already quotes - that
+    is the check the first attempt at this failed.
+    """
+    rows = []
+    rigid = frequencies(n_elements, length_m, EI, mass_per_m, 1, "cantilever",
+                        tip_mass_kg=tip_mass_kg, tip_offset_m=offset_m)[0]
+    for k in ks:
+        f1, f2 = frequencies(n_elements, length_m, EI, mass_per_m, 2, "cantilever",
+                             tip_mass_kg=tip_mass_kg, tip_offset_m=offset_m,
+                             bolt_spring_nm_per_rad=k)
+        rows.append({"k_nm_per_rad": float(k), "f1_hz": float(f1), "f2_hz": float(f2),
+                     "drop_pct": float(100.0 * (f1 / rigid - 1.0)),
+                     "joint_over_beam": float(k / (4.0 * EI / length_m))})
+    return rows
+
+
+def bolt_markdown(rows, rigid_hz: float) -> str:
+    out = ["| bolt-joint stiffness | over the beam's own 4EI/L | first mode | against a rigid joint | second mode |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f N m/rad | %.3f | %.2f Hz | %+.1f%% | %.1f Hz |" % (
+            r["k_nm_per_rad"], r["joint_over_beam"], r["f1_hz"], r["drop_pct"], r["f2_hz"]))
+    out.append("")
+    out.append("A rigid joint gives %.2f Hz, which is the offset table's own number." % rigid_hz)
+    return "\n".join(out)
 
 
 def tip_offset_markdown(rows) -> str:
