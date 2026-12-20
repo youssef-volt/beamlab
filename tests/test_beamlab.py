@@ -486,6 +486,25 @@ check("the README quotes the bolt table the code produces",
       all(line in _readme_bolt for line in beam.bolt_markdown(_bolt, _rigid).splitlines()
           if line.startswith("|")))
 
+
+# a payload between two nodes: the snap the payload table cannot see
+_snap = beam.payload_snap_sweep(_pay_len, _pay_EI, _pay_m, 0.5)
+check("a payload on a node is converged at every mesh, so the control is not the snap",
+      all(abs(r["control_worst_pct"]) < 0.01 for r in _snap), _snap)
+check("and a payload half an element off one is two orders of magnitude worse",
+      all(abs(r["snap_worst_pct"]) > 100.0 * abs(r["control_worst_pct"]) for r in _snap), _snap)
+_snap_scaled = [abs(r["snap_worst_pct"]) * r["n_elements"] for r in _snap]
+check("the snap error is first order in the element size: error times elements is constant",
+      all(abs(v - _snap_scaled[0]) / _snap_scaled[0] < 0.15 for v in _snap_scaled), _snap_scaled)
+check("so it halves when the mesh doubles, which is the table's own 18.88 to 9.92 to 5.12",
+      all(1.9 < abs(a["snap_worst_pct"]) / abs(b["snap_worst_pct"]) < 2.1
+          for a, b in zip(_snap[:2], _snap[1:3])), [r["snap_worst_pct"] for r in _snap[:3]])
+check("a snap always stiffens the beam, because the nearer node is towards the root",
+      all(r["snap_worst_pct"] < 0.0 for r in _snap), [r["snap_worst_pct"] for r in _snap])
+check("the README quotes the snap table the code produces",
+      all(line in readme for line in beam.payload_snap_markdown(_snap).splitlines()
+          if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

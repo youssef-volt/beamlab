@@ -594,6 +594,59 @@ def payload_sweep(length_m: float, EI: float, mass_per_m: float, payload_mass_kg
     return rows
 
 
+#: meshes the payload's snap error is measured on. The reference is always twice the mesh, where the
+#: midpoint of every element is a node.
+SNAP_MESHES = (4, 8, 16, 20, 32, 64)
+
+
+def payload_snap_sweep(length_m: float, EI: float, mass_per_m: float, payload_mass_kg: float,
+                       meshes=SNAP_MESHES):
+    """What "the mesh has to put a node under it" costs when it does not.
+
+    ``assemble`` takes the payload's node as an index, so a payload at a position that is not a node
+    is carried by the nearer one. The payload table above cannot see this: every position there is
+    ``k/n`` of both meshes, so both columns agree to six figures and the gap they show is round-off,
+    which reads as a mesh that has converged rather than a question that was never asked.
+
+    For each mesh here the payload is put at the midpoint of an element and carried by the node at
+    its inner end - half an element, the worst a snap can be - and the first mode is compared with
+    the same payload on a mesh of twice the count, where that midpoint is a node and nothing is
+    snapped. The control is the same comparison with the payload on a node of both meshes: that is
+    the mesh's own convergence, and it is orders of magnitude smaller, which is what makes the snap
+    the thing being measured rather than the discretisation.
+    """
+    rows = []
+    for n in meshes:
+        control, snap = [], []
+        for k in range(1, n):
+            on_node = frequencies(n, length_m, EI, mass_per_m, 1, "cantilever",
+                                  payload_mass_kg=payload_mass_kg, payload_node=k)[0]
+            fine_on_node = frequencies(2 * n, length_m, EI, mass_per_m, 1, "cantilever",
+                                       payload_mass_kg=payload_mass_kg, payload_node=2 * k)[0]
+            control.append({"frac": k / n, "gap_pct": 100.0 * (fine_on_node - on_node) / on_node})
+            at_midpoint = frequencies(2 * n, length_m, EI, mass_per_m, 1, "cantilever",
+                                      payload_mass_kg=payload_mass_kg, payload_node=2 * k + 1)[0]
+            snap.append({"frac": (k + 0.5) / n,
+                         "gap_pct": 100.0 * (at_midpoint - on_node) / on_node})
+        worst_control = max(control, key=lambda r: abs(r["gap_pct"]))
+        worst_snap = max(snap, key=lambda r: abs(r["gap_pct"]))
+        rows.append({"n_elements": n,
+                     "control_worst_pct": worst_control["gap_pct"],
+                     "control_worst_frac": worst_control["frac"],
+                     "snap_worst_pct": worst_snap["gap_pct"],
+                     "snap_worst_frac": worst_snap["frac"]})
+    return rows
+
+
+def payload_snap_markdown(rows) -> str:
+    out = ["| mesh | worst gap, payload on a node | worst gap, payload at an element midpoint |",
+           "| ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d | %+.4f%% | %+.2f%% |" % (r["n_elements"], r["control_worst_pct"],
+                                                   r["snap_worst_pct"]))
+    return "\n".join(out)
+
+
 def first_mode_shape(n_elements: int, length_m: float, EI: float, mass_per_m: float,
                      support: str = "cantilever"):
     """Nodal deflections of the first mode, normalised to a unit tip, and the nodal x."""

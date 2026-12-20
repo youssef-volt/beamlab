@@ -125,6 +125,34 @@ def cmd_payload(args):
     return rows
 
 
+def cmd_snap(args):
+    """What a payload between two nodes costs: the mesh has to put a node under it."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.payload_snap_sweep(args.length, EI, sec["mass_per_m"], args.payload_mass,
+                                   meshes=tuple(args.meshes))
+    print(beam.payload_snap_markdown(rows))
+    print("")
+    by_mesh = {r["n_elements"]: r["snap_worst_pct"] for r in rows}
+    print(textwrap.fill(
+        "A payload that lands on a node is converged to four figures at every mesh in this table, "
+        "which is the column the payload table above shows. A payload half an element off one is not. "
+        "It is carried by the nearer node, that node is towards the root, and the first mode moves "
+        "less there, so a snap always raises the frequency - every number in the third column is "
+        "negative for that reason. The error is first order in the element size, halving when the "
+        "mesh doubles: %.1f%% at 20 elements, %.1f%% at 32, %.1f%% at 64. A mesh that wanted a tenth "
+        "of a percent would have to be about %.0f elements, which is the price of not putting the "
+        "node under the payload."
+        % (abs(by_mesh[20]), abs(by_mesh[32]), abs(by_mesh[64]), 20.0 * abs(by_mesh[20]) / 0.1),
+        width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "snap.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "payload_mass_kg": args.payload_mass,
+                       "rows": rows}, fh, indent=1)
+    return rows
+
+
 def cmd_udl(args):
     """A uniformly distributed load: the nodal answer against the closed form, and the field between."""
     sec = section.rectangle(args.width, args.thickness, args.density)
@@ -414,6 +442,17 @@ def build_parser():
     t.add_argument("--out", default="results")
     t.add_argument("--json", action="store_true")
     t.set_defaults(func=cmd_tipmass)
+    sn = sub.add_parser("snap", help="what a payload between two nodes costs the first mode")
+    sn.add_argument("--length", type=float, default=0.25)
+    sn.add_argument("--width", type=float, default=0.030)
+    sn.add_argument("--thickness", type=float, default=0.012)
+    sn.add_argument("--modulus", type=float, default=69.0e9)
+    sn.add_argument("--density", type=float, default=2700.0)
+    sn.add_argument("--payload-mass", type=float, default=0.5)
+    sn.add_argument("--meshes", type=int, nargs="+", default=list(beam.SNAP_MESHES))
+    sn.add_argument("--out", default="results")
+    sn.add_argument("--json", action="store_true")
+    sn.set_defaults(func=cmd_snap)
     bl = sub.add_parser("bolt", help="the payload's joint stiffness, and what it costs the first mode")
     bl.add_argument("--length", type=float, default=0.25)
     bl.add_argument("--width", type=float, default=0.030)

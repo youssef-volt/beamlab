@@ -196,6 +196,50 @@ the two end rows are what validate the mesh: the tip row reproduces the transcen
 against 51.00 Hz, and the root row reproduces the bare beam. Twenty and forty elements agree to a
 part in ten million in every row, so the discretisation is not what is being read in the middle.
 
+## A payload between two nodes, and what the snap costs
+
+The paragraph above says twenty and forty elements agree to a part in ten million in every row. That
+is true of every row in that table, and it is true for a reason the table cannot show: every position
+in it is `k/n` of both meshes, so the payload lands on a node of both and the "mesh gap" column is
+measuring round-off rather than the discretisation. A payload at a position that is not a node is
+carried by the nearer one - `assemble` takes the node index, and the mesh has to put a node under the
+payload.
+
+`snap` prices what happens when it does not. For each mesh the payload goes at the midpoint of an
+element, half an element from either node and the worst a snap can be, and is carried by the node at
+its inner end; the comparison is the same payload on twice the mesh, where that midpoint is a node and
+nothing is snapped. The first column is the control: the same comparison with the payload on a node of
+both meshes, which is the mesh's own convergence.
+
+```bash
+python3 -m beamlab snap
+```
+```
+| mesh | worst gap, payload on a node | worst gap, payload at an element midpoint |
+| ---: | ---: | ---: |
+| 4 | -0.0026% | -18.88% |
+| 8 | -0.0002% | -9.92% |
+| 16 | -0.0000% | -5.12% |
+| 20 | -0.0000% | -4.12% |
+| 32 | -0.0000% | -2.59% |
+| 64 | -0.0001% | -1.31% |
+```
+
+A payload on a node is converged to four figures at every mesh here, so when the node is under it the
+mesh is not the problem. Half an element off, it is: 18.9% at four elements, 4.1% at twenty, 1.3%
+at sixty-four. The error is first order in the element size - it halves when the mesh doubles, 18.88
+to 9.92 to 5.12 - which is the signature of a geometric error rather than a discretisation one: the
+payload is in the wrong place, not the beam. And it always raises the frequency, because the nearer
+node is towards the root, where the first mode moves less, so a snapped model is a stiffer bracket
+than the real one. That is the unconservative direction for a payload whose position is known and the
+conservative one for a payload whose position is not.
+
+At the payload table's own twenty elements the worst position costs 4.1% of the first mode, against
+the 0.1% that table shows the payload costing at a tenth of the span. A mesh that wanted a tenth of a
+percent would have to be about 824 elements. Putting the node under the payload is what the model
+asks for, and this is what it costs to ignore.
+
+
 ## A distributed load, and where the exactness really stops
 
 The Limits said a distributed load makes the static answer approximate. That is not what happens: a
@@ -678,7 +722,9 @@ pattern, and a single M4 through a plastic boss is not in this table's stiff hal
   its centre of mass above the neutral axis, no bolt compliance. The closed form covers only the tip,
   so an interior payload is an element-model answer validated by the two ends of that sweep rather
   than by a transcendental of its own, and a payload between two nodes is carried by the nearer one -
-  the mesh has to put a node under it.
+  the mesh has to put a node under it, and the section above prices the snap: a payload half an
+  element off its node costs 4.1% of the first mode at 20 elements, first order in the element size
+  and always in the stiffening direction.
 - **The exactness claim is narrower than it looks, but not where it was said to be.** It holds for a
   uniform beam at the nodes, and that includes a distributed load: assembled consistently, a uniform
   load gives exact nodal deflections at any element count, and the section above measures it. What is
@@ -711,7 +757,8 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 102 checks
+python3 -m beamlab snap            # a payload between two nodes, and the snap
+python3 tests/test_beamlab.py     # 108 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
