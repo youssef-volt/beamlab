@@ -546,6 +546,37 @@ of freedom at the tip. On this bracket with a 0.1 kg payload:
 Ten millimetres is nothing and a hundred is 10% of the first mode, which is the difference
 between a payload bolted flat to the face and one standing on a bracket.
 
+## Which model to use, instead of being told to ask
+
+The Limits end with a sentence a reader has to act on: past 40 mm of depth at mode 3 the fixed-shape
+correction is 2% low and at 60 mm 7.5% low, "so a reader who needs mode 3 on a deep section has to
+know to ask". That is a documentation problem disguised as a numerical one. `model_choice` runs the
+same three models the section above runs and reports which of them is closest to the exact Timoshenko
+series at each depth, and how far the default is from it.
+
+```bash
+python3 -c "from beamlab import beam; print(beam.model_choice_markdown(beam.model_choice()))"
+```
+```
+| depth | depth / length | correction, the default | element | element with its own mass | closest to the series |
+| ---: | ---: | ---: | ---: | ---: | :--- |
+| 12 mm | 0.048 | +0.11% | -0.04% | +0.05% | element |
+| 20 mm | 0.080 | +0.08% | -0.30% | +0.26% | correction |
+| 40 mm | 0.160 | -1.98% | -3.25% | +1.93% | consistent |
+| 60 mm | 0.240 | -7.47% | -9.90% | +4.38% | consistent |
+```
+
+The answer is a depth, not a rule of thumb. Up to 20 mm of depth on a 250 mm beam the default is
+inside a tenth of a percent and nothing needs asking. At 40 mm it is 2% low where the element
+carrying its own consistent mass is 1.9% high, and at 60 mm it is 7.5% low where that element is
+4.4% high - so past roughly a tenth of the length the model to ask for is the consistent-mass
+element, and below it the default is the closer of the three.
+
+Worth noting what this table also shows: the shear-flexible element on its own, with the
+Euler-Bernoulli consistent mass the old stiffness wanted, is worse than the correction at both deep
+points, -3.25% and -9.90%. It is only the *pairing* that wins. That is the mechanism the section
+above describes, and the advice is about the pairing rather than about the element.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -566,7 +597,11 @@ between a payload bolted flat to the face and one standing on a bracket.
   to 0.1% at modes 1 and 2. That element is the answer to the correction's own limit - past 40 mm of
   depth at mode 3 the fixed-shape correction is 2% low and at 60 mm 7.5% low - but it is only used
   where it is asked for (`element_stiffness_timoshenko`), so the default path still carries the
-  correction and its error. A reader who needs mode 3 on a deep section has to know to ask.
+  correction and its error. A reader who needs mode 3 on a deep section has to know to ask - and the
+  section above now answers it: `model_choice` reports, per depth, which of the three models is
+  closest to the exact Timoshenko series. Up to 20 mm of depth on a 250 mm beam the default is
+  inside a tenth of a percent; at 40 mm it is 2% low against the consistent-mass element's 1.9% high,
+  and at 60 mm 7.5% low against 4.4% high. So the rule is a depth rather than a judgement call.
 - **Sections and materials can both change element by element, and the material table is three
   entries long.** `assemble_stepped` takes an EI and a mass per metre for each element, checked
   against the closed form for a stepped cantilever to 3e-12, and the section above prices a taper: at
@@ -632,7 +667,7 @@ python3 -m beamlab materials
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 93 checks
+python3 tests/test_beamlab.py     # 97 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

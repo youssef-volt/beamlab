@@ -11,6 +11,7 @@ than assumed.
 Everything is SI: metres, newtons, kilograms, seconds.
 """
 import math
+import textwrap
 
 import numpy as np
 
@@ -1119,6 +1120,68 @@ def shear_element_sweep(length_m: float, width_m: float, density: float, E_pa: f
                 "consistent_error_pct": 100.0 * (consistent[mode] - exact[mode]) / exact[mode],
             })
     return rows
+
+
+#: how the three models this package can answer with are named in the advice below
+MODEL_NAMES = ("correction", "element", "consistent")
+
+
+def model_choice(depths_m=(0.012, 0.020, 0.040, 0.060), mode: int = 3,
+                 length_m: float = 0.25, width_m: float = 0.030, density: float = 2700.0,
+                 E_pa: float = 70.0e9, n_elements: int = 64):
+    """Which model to use for this section, and what the default costs if you do not ask.
+
+    The Limits end with a sentence a reader has to act on: past 40 mm of depth at mode 3 the
+    fixed-shape correction is 2% low and at 60 mm 7.5% low, "so a reader who needs mode 3 on a deep
+    section has to know to ask". That is a documentation problem disguised as a numerical one, and
+    the fix is to answer the question rather than describe it: this runs the same three models the
+    section above runs and reports, for each depth, which of them is closest to the exact Timoshenko
+    series and how far the default is from it.
+
+    The default is the correction, because that is what every other table in this package uses.
+    """
+    rows = []
+    for r in shear_element_sweep(length_m, width_m, density, E_pa, depths_m=depths_m,
+                                 n_modes=mode, n_elements=n_elements):
+        if r["mode"] != mode:
+            continue
+        errors = {"correction": r["correction_error_pct"], "element": r["element_error_pct"],
+                  "consistent": r["consistent_error_pct"]}
+        best = min(errors, key=lambda k: abs(errors[k]))
+        rows.append({"depth_m": r["depth_m"], "depth_over_length": r["depth_over_length"],
+                     "mode": mode, "correction_error_pct": errors["correction"],
+                     "element_error_pct": errors["element"],
+                     "consistent_error_pct": errors["consistent"],
+                     "best_model": best, "default_error_pct": errors["correction"]})
+    return rows
+
+
+def model_choice_markdown(rows) -> str:
+    out = ["| depth | depth / length | correction, the default | element | element with its own mass |"
+           " closest to the series |", "| ---: | ---: | ---: | ---: | ---: | :--- |"]
+    for r in rows:
+        out.append("| %.0f mm | %.3f | %+.2f%% | %+.2f%% | %+.2f%% | %s |" % (
+            1000.0 * r["depth_m"], r["depth_over_length"], r["correction_error_pct"],
+            r["element_error_pct"], r["consistent_error_pct"], r["best_model"]))
+    out.append("")
+    if rows:
+        worst = max(rows, key=lambda r: abs(r["default_error_pct"]))
+        best_of_worst = {"correction": worst["correction_error_pct"],
+                         "element": worst["element_error_pct"],
+                         "consistent": worst["consistent_error_pct"]}[worst["best_model"]]
+        shallow = [r for r in rows if abs(r["correction_error_pct"]) < 0.5]
+        out.append(textwrap.fill(
+            "At mode %d the default is inside half a percent up to %.0f mm of depth on this beam, "
+            "which is the range a bracket is usually made from. Past that it is not: at %.0f mm it is "
+            "%+.1f%% against the series where the element carrying its own consistent mass is %+.1f%%."
+            " So the sentence in the Limits is the whole of it "
+            "- the default is right for the sections a bracket is usually made from and wrong for the "
+            "ones where shear starts to matter - and the answer to it is a keyword argument rather "
+            "than a judgement call, which is what this table is for."
+            % (rows[0]["mode"],
+               1000.0 * max(r["depth_m"] for r in shallow) if shallow else 0.0,
+               1000.0 * worst["depth_m"], worst["default_error_pct"], best_of_worst), width=92))
+    return "\n".join(out)
 
 
 def shear_element_markdown(rows, mode: int = 3) -> str:

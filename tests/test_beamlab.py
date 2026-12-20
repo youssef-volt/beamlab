@@ -444,6 +444,27 @@ _readme_off = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 check("the README quotes the whole offset table",
       all(line in _readme_off for line in beam.tip_offset_markdown(_off).splitlines()))
 
+# --- which model to use for this section, instead of being told to ask -----------------
+_choice = beam.model_choice()
+check("the advice names the closest model at every depth",
+      all(r["best_model"] == min({"correction": r["correction_error_pct"],
+                                  "element": r["element_error_pct"],
+                                  "consistent": r["consistent_error_pct"]},
+                                 key=lambda k: abs({"correction": r["correction_error_pct"],
+                                                    "element": r["element_error_pct"],
+                                                    "consistent": r["consistent_error_pct"]}[k]))
+          for r in _choice), _choice)
+_shallow = [r for r in _choice if r["depth_m"] <= 0.020]
+_deep = [r for r in _choice if r["depth_m"] >= 0.040]
+check("the default is inside half a percent where the beam is thin",
+      all(abs(r["correction_error_pct"]) < 0.5 for r in _shallow), _shallow)
+check("and past 40 mm the consistent-mass element is the one to ask for",
+      all(r["best_model"] == "consistent" for r in _deep)
+      and max(abs(r["default_error_pct"]) for r in _deep) > 5.0, _deep)
+check("the README quotes the whole advice table",
+      all(line in _readme_off for line in
+          beam.model_choice_markdown(_choice).splitlines() if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
