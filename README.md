@@ -753,11 +753,13 @@ python3 -m beamlab bolt
 # 3c. a steel root on an aluminium tip, against the one-modulus model of the same beam
 python3 -m beamlab materials
 
+# 3e. a payload between two nodes, and what the snap costs the first mode
+python3 -m beamlab snap
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 -m beamlab snap            # a payload between two nodes, and the snap
 python3 tests/test_beamlab.py     # 108 checks
 ```
 
