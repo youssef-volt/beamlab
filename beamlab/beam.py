@@ -831,6 +831,49 @@ def timoshenko_frequency(length_m: float, EI: float, mass_per_m: float, E_pa: fl
             "shear_parameter": S, "shear_flexibility": shear}
 
 
+def root_spring_exact_hz(length_m: float, EI: float, mass_per_m: float,
+                         k_nm_per_rad: float) -> float:
+    """First frequency of a cantilever on a rotational root spring, solved exactly.
+
+    The element model in this package gets this case right to the mesh, and the closed form a
+    designer reaches for is a Dunkerley-style estimate of it. This is the equation that estimate is
+    an estimate of. With ``v = A cos bx + B sin bx + C cosh bx + D sinh bx`` and
+    ``b^4 = w^2 m / EI``, the root has no deflection and its internal moment is the spring's,
+    ``EI v''(0) = -k v'(0)`` - a condition that forces the root slope to zero as ``k`` grows and the
+    root moment to zero as it vanishes - and the tip is free, with zero moment and zero shear. The
+    determinant of those four conditions vanishes at the natural frequencies; the first root below
+    the clamped cantilever's own 1.8751 is the first mode.
+
+    The sign in the spring condition is not a convention to argue about: with the other sign the
+    determinant has no root at all below 1.8751, and with this one it reproduces the element model
+    at every stiffness in the sweep.
+    """
+    def determinant(lam):
+        beta = lam / length_m
+        c, s, ch, sh = math.cos(lam), math.sin(lam), math.cosh(lam), math.sinh(lam)
+        rows = np.array([
+            [1.0, 0.0, 1.0, 0.0],
+            [-EI * beta, -k_nm_per_rad, EI * beta, -k_nm_per_rad],
+            [-c, -s, ch, sh],
+            [s, -c, sh, ch],
+        ])
+        return float(np.linalg.det(rows))
+
+    lo, hi = 1.0e-6, 1.8751
+    f_lo = determinant(lo)
+    if f_lo * determinant(hi) > 0.0:                  # no root: this is not the bracket it is for
+        raise ValueError("no first mode below the clamped root at k = %g N m/rad"
+                         % k_nm_per_rad)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if f_lo * determinant(mid) <= 0.0:
+            hi = mid
+        else:
+            lo, f_lo = mid, determinant(mid)
+    lam = 0.5 * (lo + hi)
+    return (lam ** 2 / (2.0 * math.pi * length_m ** 2)) * math.sqrt(EI / mass_per_m)
+
+
 def root_spring_sweep(length_m: float, EI: float, mass_per_m: float,
                       stiffnesses=(1.0e6, 357.0, 178.0, 89.0, 36.0), n_elements: int = 32):
     """First frequency against how soft the bolted root is, beside the ideal clamp and the closed form.
@@ -846,17 +889,22 @@ def root_spring_sweep(length_m: float, EI: float, mass_per_m: float,
         f = frequencies(n_elements, length_m, EI, mass_per_m, 1,
                         root_spring_nm_per_rad=k)[0]
         predicted = f_clamped / math.sqrt(1.0 + 3.0 * EI / (k * length_m))
+        exact = root_spring_exact_hz(length_m, EI, mass_per_m, k)
         rows.append({"k_nm_per_rad": k, "k_over_pivot": k / pivot, "f_hz": f,
-                     "ratio": f / f_clamped, "predicted_ratio": predicted / f_clamped})
+                     "ratio": f / f_clamped, "predicted_ratio": predicted / f_clamped,
+                     "exact_hz": exact, "exact_ratio": exact / f_clamped,
+                     "estimate_error_pct": 100.0 * (predicted / exact - 1.0)})
     return {"f_clamped_hz": f_clamped, "pivot_nm_per_rad": pivot, "rows": rows}
 
 
 def root_spring_markdown(rep):
-    lines = ["| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form |",
-             "| ---: | ---: | ---: | ---: | ---: |"]
+    lines = ["| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form"
+             " | exact | closed form error |",
+             "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in rep["rows"]:
-        lines.append("| %.0f N m/rad | %.2fx | %.1f Hz | %.2f | %.2f |" % (
-            r["k_nm_per_rad"], r["k_over_pivot"], r["f_hz"], r["ratio"], r["predicted_ratio"]))
+        lines.append("| %.0f N m/rad | %.2fx | %.1f Hz | %.2f | %.2f | %.2f | %+.1f%% |" % (
+            r["k_nm_per_rad"], r["k_over_pivot"], r["f_hz"], r["ratio"], r["predicted_ratio"],
+            r["exact_ratio"], r["estimate_error_pct"]))
     return "\n".join(lines)
 
 

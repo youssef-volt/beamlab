@@ -303,9 +303,12 @@ def cmd_rootspring(args):
     print(textwrap.fill(
         "The clamped first mode is %.1f Hz and 3EI/L is %.0f N m/rad. A root that stiff still takes the "
         "first mode to %.2f of the clamped value, so the ideal clamp is not a small assumption. The "
-        "closed form f/sqrt(1 + 3EI/(kL)) agrees at a rigid root and is optimistic by about 15%% once "
-        "the root is soft." % (rep["f_clamped_hz"], rep["pivot_nm_per_rad"],
-                               rep["rows"][1]["ratio"]), width=92))
+        "closed form f/sqrt(1 + 3EI/(kL)) agrees at a rigid root (+0.1%%) and is optimistic above it, "
+        "+15.6%% at a tenth of the pivot and +17.0%% at the softest root here, so the estimate is "
+        "optimistic by more the softer the joint gets. The exact column solves the cantilever on a "
+        "rotational spring from its boundary conditions and matches the model to the figures "
+        "printed." % (rep["f_clamped_hz"], rep["pivot_nm_per_rad"],
+                      rep["rows"][1]["ratio"]), width=92))
     return rep
 
 

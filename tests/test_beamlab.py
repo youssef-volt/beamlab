@@ -286,8 +286,15 @@ check("the closed form agrees at a rigid root and is optimistic once it is soft"
       and _root["rows"][1]["predicted_ratio"] > _root["rows"][1]["ratio"],
       [(round(r["ratio"], 3), round(r["predicted_ratio"], 3)) for r in _root["rows"][:2]])
 check("the README quotes the root-spring table",
-      "| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 |" in
+      "| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 | 1.00 | +0.1% |" in
       (pathlib.Path(__file__).resolve().parent.parent / "README.md").read_text())
+check("the exact root-spring solution reproduces the element model at every stiffness",
+      all(abs(r["exact_ratio"] - r["ratio"]) < 0.005 for r in _root["rows"]),
+      [(round(r["exact_ratio"], 4), round(r["ratio"], 4)) for r in _root["rows"]])
+check("the closed form's error grows as the root softens",
+      abs(_root["rows"][0]["estimate_error_pct"]) < 1.0
+      and _root["rows"][-1]["estimate_error_pct"] > _root["rows"][1]["estimate_error_pct"] > 10.0,
+      [round(r["estimate_error_pct"], 1) for r in _root["rows"]])
 
 # a stepped section against its closed form, then a taper against the uniform beams
 _stepped = beam.stepped_tip_deflection(25, 0.25, [30.0] * 12 + [12.0] * 13, [1.0] * 25, 10.0)

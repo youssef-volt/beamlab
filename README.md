@@ -342,13 +342,13 @@ softness in: the root's deflection stays zero and its slope becomes a spring to 
 python3 -m beamlab rootspring
 ```
 ```
-| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form |
-| ---: | ---: | ---: | ---: | ---: |
-| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 |
-| 357 N m/rad | 0.10x | 40.8 Hz | 0.26 | 0.30 |
-| 178 N m/rad | 0.05x | 29.3 Hz | 0.19 | 0.22 |
-| 89 N m/rad | 0.02x | 20.9 Hz | 0.13 | 0.16 |
-| 36 N m/rad | 0.01x | 13.4 Hz | 0.09 | 0.10 |
+| root stiffness | against 3EI/L | first mode | of the clamped mode | closed form | exact | closed form error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1000000 N m/rad | 279.57x | 156.4 Hz | 1.00 | 1.00 | 1.00 | +0.1% |
+| 357 N m/rad | 0.10x | 40.8 Hz | 0.26 | 0.30 | 0.26 | +15.6% |
+| 178 N m/rad | 0.05x | 29.3 Hz | 0.19 | 0.22 | 0.19 | +16.4% |
+| 89 N m/rad | 0.02x | 20.9 Hz | 0.13 | 0.16 | 0.13 | +16.8% |
+| 36 N m/rad | 0.01x | 13.4 Hz | 0.09 | 0.10 | 0.09 | +17.0% |
 
 ```
 
@@ -356,11 +356,21 @@ A root as stiff as the beam itself - 3EI/L, here 3.6 kN m/rad - is not a soft jo
 takes the first mode to 0.26 of the clamped value. That is the number the "supports are ideal" line
 was hiding: the clamp is not a small assumption, it is most of the stiffness of a short bracket.
 
-The last two columns are the model beside the estimate a designer would reach for, `f = f_clamped /
-sqrt(1 + 3EI/(kL))`. They agree to two figures at a rigid root and the estimate is optimistic by about
-15% once the root is soft - 0.30 against the model's 0.26 at 0.1 of the pivot - so a design that leans
-on the formula is on the unsafe side of it. The model is the element one; the estimate is a
-Dunkerley-style bound, and this is where it stops being a good one.
+The model column is the element model. Beside it are two ways of getting the same number without one:
+the closed form a designer would reach for, `f = f_clamped / sqrt(1 + 3EI/(kL))`, and the exact
+solution of the cantilever on a rotational spring, which `root_spring_exact_hz` solves from the four
+boundary conditions - no deflection at the root, the root's moment equal to the spring's, zero moment
+and shear at the tip - by finding the first root of that determinant below the clamped value of
+1.8751.
+
+The exact column is the element model to the two figures printed, at every stiffness here, which is
+what makes the third column's error readable: the closed form agrees at a rigid root (+0.1%) and then
+does not, +15.6% at a tenth of the pivot and +17.0% at the softest root in the table. So the estimate
+is not optimistic by about fifteen percent once the root is soft - it is optimistic by fifteen and
+creeping towards seventeen as the root gets softer, and a design that leans on it is on the unsafe
+side of it by that much. The model is the element one and the exact form is the closed one; the
+Dunkerley-style estimate is the only one of the three that is wrong, and it is wrong in the direction
+that makes a bracket look stiffer than it is.
 
 ## What shear deformation costs, at the depth this bracket actually is
 
@@ -762,7 +772,11 @@ station is a small part of an element away from the node.
   clamped root is rigid by default; `root_spring_nm_per_rad` replaces that clamp with a rotational
   spring, and the section above prices it - a root as stiff as the beam's own 3EI/L takes the first
   mode to 0.26 of the clamped one. The joint's stiffness is yours to supply: nothing here measures a
-  bolt pattern, and the estimate `f/sqrt(1 + 3EI/(kL))` is optimistic by 15% once the root is soft.
+  bolt pattern, and the estimate `f/sqrt(1 + 3EI/(kL))` is optimistic by 15.6% at a tenth of the
+  pivot and 17.0% at the softest root in the table, growing as the root softens. The exact solution
+  of the cantilever on a rotational spring (`root_spring_exact_hz`) is in the package beside it and
+  reproduces the element model to the figures printed, so the estimate is a convenience rather than
+  a necessity.
 - **The tip mass is a point mass with no rotary inertia.** The offset that would give it rotary inertia is in the element model now
   (`tip_offset_m`), and the section above prices it: a 0.1 kg payload whose centre of mass
   sits 100 mm off the axis takes the first mode from 95.82 Hz to 86.37 Hz, 9.9%, while at
@@ -851,7 +865,7 @@ python3 -m beamlab pointload
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 117 checks
+python3 tests/test_beamlab.py     # 119 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
