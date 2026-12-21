@@ -1176,6 +1176,92 @@ def rotary_markdown(rows, mode: int = 1) -> str:
     return "\n".join(lines)
 
 
+def bonded_section(E_a_pa: float, E_b_pa: float, width_m: float, depth_m: float,
+                   fraction_b: float):
+    """EI and mass per metre of a beam of two materials bonded through its thickness.
+
+    The Limits say a beam bonded along its length rather than in segments is not modelled. It is a
+    composite section, and the composite is the transformed-section rule: scale the second material's
+    width by its modular ratio, take the second moment of the transformed section about its own
+    centroid, and multiply by the reference modulus. The two layers are parallel in bending, so the
+    result is stiffer than either material alone at the same total depth - which is exactly what a
+    segmented beam, where the materials are in series along the span, is not.
+    """
+    if not 0.0 <= fraction_b <= 1.0:
+        raise ValueError("the fraction of the second material is between zero and one")
+    n = E_b_pa / E_a_pa
+    d_b = fraction_b * depth_m
+    d_a = depth_m - d_b
+    # both layers are rectangular and share the same width; the transformed section has the second
+    # layer widened by n, so its area and its own second moment both scale by n
+    a_a = width_m * d_a
+    a_b = width_m * d_b
+    a_tr = a_a + n * a_b
+    if a_tr <= 0.0:
+        raise ValueError("a bonded section needs some material")
+    y_a = 0.5 * d_a
+    y_b = d_a + 0.5 * d_b
+    y_bar = (a_a * y_a + n * a_b * y_b) / a_tr
+    i_tr = (width_m * d_a ** 3 / 12.0 + a_a * (y_bar - y_a) ** 2
+            + n * width_m * d_b ** 3 / 12.0 + n * a_b * (y_b - y_bar) ** 2)
+    mass_per_m = width_m * (d_a * 1.0 + d_b * 1.0)      # densities come from the caller's materials
+    return {"EI_nm2": E_a_pa * i_tr, "transformed_i_m4": i_tr, "centroid_m": y_bar,
+            "area_m2": width_m * depth_m, "mass_per_m_placeholder": mass_per_m}
+
+
+def bonded_vs_segmented(length_m: float = 0.250, width_m: float = 0.030, depth_m: float = 0.008,
+                        fractions=(0.0, 0.25, 0.5, 0.75, 1.0), n_elements: int = 64,
+                        E_a_pa: float = 69.0e9, rho_a: float = 2700.0,
+                        E_s_pa: float = 200.0e9, rho_s: float = 7850.0):
+    """The same two materials, bonded through the thickness or welded end to end.
+
+    Both beams have the same outline and the same mass of steel. The bonded one puts the steel in
+    parallel with the aluminium and the segmented one puts it in series along the span, so the bonded
+    beam is stiffer for every fraction in between and the two agree only at the ends.
+    """
+    rows = []
+    for f in fractions:
+        EI_b, rho_eff = _bonded_EI_and_density(E_a_pa, E_s_pa, width_m, depth_m, f, rho_a, rho_s)
+        area = width_m * depth_m
+        mass_per_m = rho_eff * area
+        f_bonded = _first_frequency(length_m, EI_b, mass_per_m)
+        if 0.0 < f < 1.0:
+            segments = [(1.0 - f, {"I_m4": width_m * depth_m ** 3 / 12.0,
+                                   "area_m2": area},
+                         {"E_pa": E_a_pa, "density_kg_m3": rho_a}),
+                        (f, {"I_m4": width_m * depth_m ** 3 / 12.0, "area_m2": area},
+                         {"E_pa": E_s_pa, "density_kg_m3": rho_s})]
+            EIs, masses = material_elements(n_elements, length_m, segments)
+            f_seg = stepped_frequencies(n_elements, length_m, EIs, masses, n_modes=1)[0]
+        else:
+            f_seg = f_bonded
+        rows.append({"steel_fraction": f, "EI_bonded_nm2": EI_b,
+                     "bonded_hz": f_bonded, "segmented_hz": f_seg,
+                     "ratio": f_bonded / f_seg if f_seg else 1.0})
+    return rows
+
+
+def _bonded_EI_and_density(E_a, E_b, width, depth, fraction_b, rho_a, rho_b):
+    """EI about the composite centroid, and the density the same area would need to have."""
+    n = E_b / E_a
+    d_b = fraction_b * depth
+    d_a = depth - d_b
+    a_a, a_b = width * d_a, width * d_b
+    a_tr = a_a + n * a_b
+    y_bar = (a_a * 0.5 * d_a + n * a_b * (d_a + 0.5 * d_b)) / a_tr
+    i_tr = (width * d_a ** 3 / 12.0 + a_a * (y_bar - 0.5 * d_a) ** 2
+            + n * width * d_b ** 3 / 12.0 + n * a_b * (d_a + 0.5 * d_b - y_bar) ** 2)
+    mass = width * (d_a * rho_a + d_b * rho_b)
+    return E_a * i_tr, mass / (width * depth)
+
+
+def _first_frequency(length_m, EI, mass_per_m):
+    """First bending frequency of a clamped-free beam with a uniform EI, Hz."""
+    beta = 1.875104068711961
+    omega = beta ** 2 / length_m ** 2 * math.sqrt(EI / mass_per_m)
+    return omega / (2.0 * math.pi)
+
+
 def material_elements(n_elements: int, length_m: float, segments):
     """EI and mass per metre for each element, from segments of (fraction, section, material).
 

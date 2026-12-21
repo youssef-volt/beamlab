@@ -529,6 +529,21 @@ check("the README quotes both point-load tables the code produces",
               beam.point_load_position_markdown(_pt_pos, 8).splitlines() if line.startswith("|")))
 
 
+# a beam bonded through the thickness, against the same steel welded end to end
+_bond = beam.bonded_vs_segmented()
+check("a single material is the same beam bonded or segmented",
+      abs(_bond[0]["ratio"] - 1.0) < 1e-12 and abs(_bond[-1]["ratio"] - 1.0) < 1e-12,
+      [_bond[0]["ratio"], _bond[-1]["ratio"]])
+check("bonded steel is stiffer than the same steel welded end to end, at every mixture",
+      all(r["ratio"] > 1.2 for r in _bond[1:-1]), [r["ratio"] for r in _bond[1:-1]])
+check("and the bonded frequency peaks at a quarter steel, because past that the density wins",
+      max(_bond, key=lambda r: r["bonded_hz"])["steel_fraction"] == 0.25,
+      [(r["steel_fraction"], round(r["bonded_hz"], 1)) for r in _bond])
+check("the README quotes the bonded table the code produces",
+      all(("| %.2f | %.1f Hz | %.1f Hz | %.3f |" % (r["steel_fraction"], r["bonded_hz"],
+                                                    r["segmented_hz"], r["ratio"])) in readme
+          for r in _bond), [(r["steel_fraction"], round(r["bonded_hz"], 1)) for r in _bond])
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

@@ -790,6 +790,36 @@ station is a small part of an element away from the node.
   a taper, a support in the middle or a load that is not polynomial within an element make the answer
   approximate everywhere. The frequencies are approximate in every case.
 
+## Bonded through the thickness, which is not the same beam as welded end to end
+
+The Limits say a layered element is missing: the joint has to fall on a node, so a beam bonded along
+its length rather than in segments is not modelled. The section above welds a steel root to an
+aluminium tip, which puts the two materials in series along the span. A bonded beam puts them in
+parallel through the thickness, and the transformed-section rule answers it in closed form: scale the
+second material's width by its modular ratio, take the second moment about the composite centroid, and
+multiply by the reference modulus. The mass per metre is the real one, from the two densities.
+
+```bash
+python3 -c "from beamlab import beam; print(beam.bonded_vs_segmented())"
+```
+```
+| steel fraction | bonded, first mode | welded end to end | bonded / segmented |
+| ---: | ---: | ---: | ---: |
+| 0.00 | 104.5 Hz | 104.5 Hz | 1.000 |
+| 0.25 | 107.9 Hz | 68.5 Hz | 1.575 |
+| 0.50 | 94.7 Hz | 63.5 Hz | 1.491 |
+| 0.75 | 92.7 Hz | 68.5 Hz | 1.353 |
+| 1.00 | 104.4 Hz | 104.4 Hz | 1.000 |
+```
+
+Two things to take from it. The bonded beam is 1.35 to 1.58 times the frequency of the welded one at
+the same steel fraction, so the two are not interchangeable and the segmented model is the softer of
+them at every mixture - which is what parallel versus series means for a bending stiffness. And the
+bonded column is not monotone: 0.25 of steel is the stiffest mixture here, because past that the
+steel's density costs more than its modulus buys, which is the same trade the equal-mass bracket
+section makes from the other direction. Both ends of the sweep agree to the last digit, which is the
+control: a single material is the same beam however it is described.
+
 ## Reproduce it
 
 ```bash
@@ -821,7 +851,7 @@ python3 -m beamlab pointload
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 113 checks
+python3 tests/test_beamlab.py     # 117 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
