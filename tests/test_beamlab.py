@@ -551,6 +551,28 @@ check("the README quotes the bonded table the code produces",
                                                     r["segmented_hz"], r["ratio"])) in readme
           for r in _bond), [(r["steel_fraction"], round(r["bonded_hz"], 1)) for r in _bond])
 
+# --- where the steel sits in a bonded skin, and that layered is the ordinary section law
+_sk = beam.skin_placement_rows()
+check("a single layer is the rectangle it describes and two equal layers are the thick rectangle",
+      abs(section.layered(0.02, [(0.006, section.ALUMINIUM)])["I_m4"]
+          - 69.0e9 * 0.02 * 0.006 ** 3 / 12.0) < 1e-9
+      and abs(section.layered(0.02, [(0.003, section.ALUMINIUM), (0.003, section.ALUMINIUM)])["I_m4"]
+              - 69.0e9 * 0.02 * 0.006 ** 3 / 12.0) < 1e-9)
+_one_face = section.layered(0.02, [(0.003, section.ALUMINIUM), (0.003, section.STEEL)])
+_transformed_EI, _transformed_mass = beam._bonded_EI_and_density(
+    69.0e9, 200.0e9, 0.02, 0.006, 0.5, 2700.0, 7850.0)
+check("and one face agrees with the transformed section the bonded table already uses",
+      abs(_one_face["I_m4"] - _transformed_EI) < 1e-6
+      and abs(_one_face["mass_per_m"] - _transformed_mass * 0.02 * 0.006) < 1e-9,
+      (_one_face["I_m4"], _transformed_EI))
+check("the same steel on two faces is stiffer at every mixture, and at the same mass",
+      all(r["ratio"] > 1.3 and r["same_mass"] for r in _sk), _sk)
+check("and the gain peaks at half the depth in steel rather than growing with it",
+      max(r["ratio"] for r in _sk) == [r for r in _sk if r["steel_fraction"] == 0.5][0]["ratio"])
+check("the README quotes the skin-placement table the code produces",
+      all(line in _readme for line in beam.skin_placement_markdown(_sk).splitlines()
+          if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

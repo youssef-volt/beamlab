@@ -768,8 +768,10 @@ station is a small part of an element away from the node.
   through as well, checked against the same closed form to 4e-10, so a steel root on an aluminium tip
   is a beam this package can solve - and it shows that the composite loses to the same mass spent on
   thicker aluminium, 163.25 Hz against 204.22 Hz at half steel. What is missing is a layered element:
-  the joint has to fall on a node, and a beam bonded along its length rather than in segments is not
-  modelled. Aluminium, steel and titanium are the three materials carried; anything else is a dict
+  the joint has to fall on a node, and a beam bonded along its length is a section this package
+  now takes (`section.layered`, any number of layers about their own neutral axis), and the section
+  above prices where the steel sits in it: the same steel split across two faces instead of one is
+  1.33 to 1.66 times the bending stiffness at the same mass. Aluminium, steel and titanium are the three materials carried; anything else is a dict
   with `E_pa` and `density_kg_m3`.
 - **Linear, static, undamped.** Small deflection, no plasticity, no damping in the frequency
   problem. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
@@ -843,6 +845,39 @@ steel's density costs more than its modulus buys, which is the same trade the eq
 section makes from the other direction. Both ends of the sweep agree to the last digit, which is the
 control: a single material is the same beam however it is described.
 
+### The same steel on one face or on two
+
+The bonded column above puts the steel on one face, because a transformed section of two layers is
+what it was built for. A real bonded bracket can put the same steel on both, and the section law says
+what that buys without changing the mass or the outline: the same material further from the neutral
+axis. `section.layered` takes any number of layers about their own composite neutral axis, so this is
+a table rather than an argument.
+
+```bash
+python3 -c "from beamlab import beam; print(beam.skin_placement_markdown(beam.skin_placement_rows()))"
+```
+```
+<!-- skins:start -->
+| steel fraction | EI, one face | EI, two faces | ratio | first mode, one face | two faces |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.25 | 39.1 N m2 | 52.1 N m2 | 1.334x | 80.90 Hz | 93.43 Hz |
+| 0.50 | 39.8 N m2 | 66.1 N m2 | 1.661x | 71.00 Hz | 91.50 Hz |
+| 0.75 | 47.5 N m2 | 71.3 N m2 | 1.501x | 69.52 Hz | 85.17 Hz |
+<!-- skins:end -->
+```
+
+Splitting the skin is worth 33 to 66 percent of the bending stiffness at the same steel mass, and the
+first mode moves with it: 71.00 Hz to 91.50 Hz at half the depth in steel. The gain peaks at the
+half-steel mixture and comes back down at three quarters, where the skins are thick enough that the
+aluminium core is doing little and the composite is close to a solid steel beam of that depth. So the
+one-face number in the table above is the conservative one for a bonded bracket, and the amount it
+understates depends on where the steel is.
+
+The check that this is the ordinary section law and not a new one: at a single layer `layered`
+reproduces the rectangle it describes, at two equal layers it reproduces the thick rectangle of the
+same depth, and at one face it agrees with `bonded_vs_segmented`'s transformed section to the last
+digit.
+
 ## Reproduce it
 
 ```bash
@@ -877,7 +912,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 119 checks
+python3 tests/test_beamlab.py     # 124 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

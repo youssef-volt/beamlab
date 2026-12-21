@@ -1303,6 +1303,44 @@ def _bonded_EI_and_density(E_a, E_b, width, depth, fraction_b, rho_a, rho_b):
     return E_a * i_tr, mass / (width * depth)
 
 
+def skin_placement_rows(length_m: float = 0.250, width_m: float = 0.020, depth_m: float = 0.006,
+                        fractions=(0.25, 0.5, 0.75)):
+    """The same steel mass on one face or split across two, which is what a bonded skin can do.
+
+    ``bonded_vs_segmented`` puts the steel on one face, because a transformed section of two layers is
+    the case it was built for. A real bonded bracket can put the same steel on both faces, and the
+    section law says what that buys: the same mass further from the neutral axis. This is the two of
+    them side by side at the same steel mass and the same outline, so the only difference is where
+    the steel sits.
+    """
+    from . import section as sc
+    alu, steel = {"E_pa": 69.0e9, "density_kg_m3": 2700.0}, {"E_pa": 200.0e9, "density_kg_m3": 7850.0}
+    rows = []
+    for f in fractions:
+        skin = f * depth_m
+        one = sc.layered(width_m, [(depth_m - skin, alu), (skin, steel)])
+        two = sc.layered(width_m, [(skin / 2.0, steel), (depth_m - skin, alu),
+                                   (skin / 2.0, steel)])
+        rows.append({"steel_fraction": f, "EI_one_face_nm2": one["I_m4"],
+                     "EI_two_faces_nm2": two["I_m4"],
+                     "ratio": two["I_m4"] / one["I_m4"],
+                     "mass_per_m": two["mass_per_m"],
+                     "same_mass": abs(one["mass_per_m"] - two["mass_per_m"]) < 1e-12,
+                     "hz_one_face": _first_frequency(length_m, one["I_m4"], one["mass_per_m"]),
+                     "hz_two_faces": _first_frequency(length_m, two["I_m4"], two["mass_per_m"])})
+    return rows
+
+
+def skin_placement_markdown(rows) -> str:
+    out = ["| steel fraction | EI, one face | EI, two faces | ratio | first mode, one face | two faces |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.2f | %.1f N m2 | %.1f N m2 | %.3fx | %.2f Hz | %.2f Hz |" % (
+            r["steel_fraction"], r["EI_one_face_nm2"], r["EI_two_faces_nm2"], r["ratio"],
+            r["hz_one_face"], r["hz_two_faces"]))
+    return "\n".join(out)
+
+
 def _first_frequency(length_m, EI, mass_per_m):
     """First bending frequency of a clamped-free beam with a uniform EI, Hz."""
     beta = 1.875104068711961
