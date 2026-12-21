@@ -505,6 +505,30 @@ check("the README quotes the snap table the code produces",
       all(line in readme for line in beam.payload_snap_markdown(_snap).splitlines()
           if line.startswith("|")))
 
+# a point load that is not on a node: the exactness claim stops at the loaded element
+_pt_sec = section.rectangle(0.030, 0.008)
+_pt = beam.point_load_sweep(0.250, 69.0e9 * _pt_sec["I_m4"], _pt_sec["mass_per_m"], 20.0, 0.3)
+check("a point load gives the exact tip at every mesh, node or not",
+      all(abs(r["tip_error_pct"]) < 1e-6 for r in _pt), [r["tip_error_pct"] for r in _pt])
+check("and the exact answer under the load on every mesh that puts a node there",
+      all(abs(r["at_load_error_pct"]) < 1e-6 for r in _pt if r["on_node"]),
+      [r["at_load_error_pct"] for r in _pt if r["on_node"]])
+check("off a node it does not, and one element is the worst of it: 34.3% low",
+      abs(_pt[0]["at_load_error_pct"] + 34.3) < 0.1 and all(
+          abs(r["at_load_error_pct"]) < 1.0 for r in _pt[1:]),
+      [r["at_load_error_pct"] for r in _pt])
+_pt_pos = beam.point_load_position_sweep(0.250, 69.0e9 * _pt_sec["I_m4"],
+                                         _pt_sec["mass_per_m"], 20.0, 8)
+check("the field error tracks where the load sits inside its element, not the mesh",
+      all(abs(r["at_load_error_pct"]) < 1e-6 for r in _pt_pos[:4])
+      and abs(_pt_pos[-1]["at_load_error_pct"]) > 10.0 * abs(_pt_pos[5]["at_load_error_pct"]),
+      [r["at_load_error_pct"] for r in _pt_pos])
+check("the README quotes both point-load tables the code produces",
+      all(line in readme for line in beam.point_load_markdown(_pt).splitlines() if line.startswith("|"))
+      and all(line in readme for line in
+              beam.point_load_position_markdown(_pt_pos, 8).splitlines() if line.startswith("|")))
+
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

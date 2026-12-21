@@ -365,6 +365,124 @@ def udl_field_error(length_m: float, EI: float, mass_per_m: float, w_n_per_m: fl
     return rows
 
 
+def point_load_vector(n_elements: int, length_m: float, load_n: float, at_m: float):
+    """A point load at any station, carried to the four degrees of freedom of the element holding it.
+
+    A nodal load is exact: the element's nodal answer is the closed form when the load sits on a node.
+    A load inside an element has no node to sit on, so it is spread over that element's four shape
+    functions, which is the consistent load for a point force. Inside the element the exact solution
+    has a kink and the cubic shape function does not, so the spread is not exact - how far off it is
+    is what ``point_load_sweep`` measures.
+    """
+    h = length_m / n_elements
+    e = min(int(at_m / h), n_elements - 1)
+    t = (at_m - e * h) / h
+    n1 = 2 * t ** 3 - 3 * t ** 2 + 1
+    n2 = (t ** 3 - 2 * t ** 2 + t) * h
+    n3 = -2 * t ** 3 + 3 * t ** 2
+    n4 = (t ** 3 - t ** 2) * h
+    f = np.zeros(2 * (n_elements + 1))
+    f[[2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]] += load_n * np.array([n1, n2, n3, n4])
+    return f
+
+
+def exact_point_load_deflection(length_m: float, EI: float, load_n: float, a_m: float,
+                                x: float) -> float:
+    """The cantilever's closed form under a load at a: P x^2 (3a - x) / 6EI below it, and
+    P a^2 (3x - a) / 6EI above it."""
+    if x <= a_m:
+        return load_n * x * x * (3.0 * a_m - x) / (6.0 * EI)
+    return load_n * a_m * a_m * (3.0 * x - a_m) / (6.0 * EI)
+
+
+def static_point_load(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+                      load_n: float, at_m: float, support: str = "cantilever"):
+    """Deflection along the beam under a transverse load at any station, node or not."""
+    K, M = assemble(n_elements, length_m, EI, mass_per_m)
+    ndof = K.shape[0]
+    f = point_load_vector(n_elements, length_m, load_n, at_m)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(ndof) if d not in fixed]
+    u = np.zeros(ndof)
+    u[free] = np.linalg.solve(K[np.ix_(free, free)], f[free])
+    x = np.linspace(0.0, length_m, n_elements + 1)
+    return {"x_m": x, "deflection_m": u[0::2], "slope_rad": u[1::2],
+            "tip_deflection_m": float(u[-2]), "free_dofs": free}
+
+
+def point_load_sweep(length_m: float, EI: float, mass_per_m: float, load_n: float,
+                     at_fraction: float = 0.3,
+                     element_counts=(1, 2, 4, 5, 8, 10, 16, 20, 32, 64)):
+    """A load that is not on a node, against the closed form, mesh by mesh.
+
+    The exactness claim in this package is about polynomial loads assembled consistently. A point
+    load inside an element is not polynomial there, so the claim does not reach it, and the question
+    is how much that costs and how it falls. The meshes where the load station falls on a node are
+    the control: those have to be exact to rounding, or the sweep is measuring something else.
+    """
+    a = at_fraction * length_m
+    exact_tip = exact_point_load_deflection(length_m, EI, load_n, a, length_m)
+    exact_at_load = exact_point_load_deflection(length_m, EI, load_n, a, a)
+    rows = []
+    for n in element_counts:
+        res = static_point_load(n, length_m, EI, mass_per_m, load_n, a)
+        xs, ds = res["x_m"], res["deflection_m"]
+        i = int(np.argmin(np.abs(xs - a)))
+        on_node = abs(xs[i] - a) < 1e-12
+        at_load = float(ds[i]) if on_node else float(_hermite(
+            xs[i], xs[i + 1], ds[i], res["slope_rad"][i], ds[i + 1], res["slope_rad"][i + 1], a))
+        rows.append({"n_elements": n, "on_node": bool(on_node),
+                     "tip_error_pct": 100.0 * (res["tip_deflection_m"] - exact_tip) / exact_tip,
+                     "at_load_error_pct": 100.0 * (at_load - exact_at_load) / exact_at_load})
+    return rows
+
+
+def point_load_position_sweep(length_m: float, EI: float, mass_per_m: float, load_n: float,
+                              n_elements: int = 8,
+                              fractions=(0.20, 0.2125, 0.225, 0.2375, 0.25, 0.2625, 0.275,
+                                         0.2875, 0.30)):
+    """The same mesh, the load walked across one element: the error is about where it sits.
+
+    Refining the mesh is one way to shrink the field error; the other half of the story is that at a
+    fixed mesh the error depends on the load's position inside its own element, so a table indexed by
+    element count alone hides it. Element 1 of an eight-element mesh spans 0.25L to 0.375L, so this
+    walk crosses the node at a quarter of the span.
+    """
+    rows = []
+    for f in fractions:
+        r = point_load_sweep(length_m, EI, mass_per_m, load_n, at_fraction=f,
+                             element_counts=(n_elements,))[0]
+        rows.append({"fraction": f, "on_node": r["on_node"],
+                     "at_load_error_pct": r["at_load_error_pct"],
+                     "tip_error_pct": r["tip_error_pct"]})
+    return rows
+
+
+def point_load_position_markdown(rows, n_elements: int) -> str:
+    lines = ["| load at, of the span | on a node | error under the load | tip error |",
+             "| ---: | :---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %.4f | %s | %s | %s |" % (
+            r["fraction"], "yes" if r["on_node"] else "no",
+            _pct(r["at_load_error_pct"]), _pct(r["tip_error_pct"])))
+    return "\n".join(lines)
+
+
+def _pct(v: float) -> str:
+    """A percentage with its sign, except on zero: a signed zero reads as noise, not as a number."""
+    return "0.000%" if abs(v) < 5e-4 else "%+.3f%%" % v
+
+
+def point_load_markdown(rows) -> str:
+    lines = ["| elements | load on a node | tip error | error under the load |",
+             "| ---: | :---: | ---: | ---: |"]
+    for r in rows:
+        lines.append("| %d | %s | %s | %s |" % (
+            r["n_elements"], "yes" if r["on_node"] else "no",
+            _pct(r["tip_error_pct"]), _pct(r["at_load_error_pct"])))
+    return "\n".join(lines)
+
+
 def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, n_modes: int = 3,
                 support: str = "cantilever", tip_mass_kg: float = 0.0,
                 payload_mass_kg: float = 0.0, payload_node: int | None = None,

@@ -153,6 +153,51 @@ def cmd_snap(args):
     return rows
 
 
+def cmd_pointload(args):
+    """A point load that is not on a node: where the exactness claim stops, and what it costs."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rows = beam.point_load_sweep(args.length, EI, sec["mass_per_m"], args.load,
+                                 at_fraction=args.at)
+    print(beam.point_load_markdown(rows))
+    print("")
+    by_n = {r["n_elements"]: r for r in rows}
+    on = [r for r in rows if r["on_node"]]
+    print(textwrap.fill(
+        "The tip is exact at every mesh in this table, to the last digit that prints, and so is every "
+        "node: the consistent load reproduces the nodal answer of a point force exactly. What the "
+        "exactness claim does not reach is the field between the nodes, and the error there lives in "
+        "the one element carrying the load - everywhere else the interpolant is exact to round-off, "
+        "because the exact solution is a single cubic on each side of the load. Inside that "
+        "element it is not, and the number does not fall monotonically with the mesh: %.1f%% low at "
+        "one element, %.2f%% at four, %.2f%% at five and %.2f%% at eight. The reason is the second "
+        "table: at a fixed station the load sits at a different place inside its element for each "
+        "mesh, and that position, not the element size, is what the error tracks. The meshes where "
+        "the load lands on a node have no such element at all, which is the control: %d of them "
+        "here, every one exact."
+        % (abs(by_n[1]["at_load_error_pct"]), abs(by_n[4]["at_load_error_pct"]),
+           abs(by_n[5]["at_load_error_pct"]), abs(by_n[8]["at_load_error_pct"]), len(on)),
+        width=92))
+    print("")
+    pos = beam.point_load_position_sweep(args.length, EI, sec["mass_per_m"], args.load,
+                                         n_elements=args.position_mesh)
+    print(beam.point_load_position_markdown(pos, args.position_mesh))
+    print("")
+    worst = max(pos, key=lambda r: abs(r["at_load_error_pct"]))
+    print(textwrap.fill(
+        "At a fixed mesh the error is about where the load sits inside its own element, not only how "
+        "many elements there are: walking it across one element of an %d-element mesh takes the error "
+        "from nothing to %.3f%% under the load, with the tip exact throughout. A table indexed by "
+        "element count alone would read as convergence and hide this." %
+        (args.position_mesh, abs(worst["at_load_error_pct"])), width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "pointload.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "load_n": args.load,
+                       "at_fraction": args.at, "rows": rows, "position_rows": pos}, fh, indent=1)
+    return rows
+
+
 def cmd_udl(args):
     """A uniformly distributed load: the nodal answer against the closed form, and the field between."""
     sec = section.rectangle(args.width, args.thickness, args.density)
@@ -453,6 +498,18 @@ def build_parser():
     sn.add_argument("--out", default="results")
     sn.add_argument("--json", action="store_true")
     sn.set_defaults(func=cmd_snap)
+    po = sub.add_parser("pointload", help="a point load that is not on a node")
+    po.add_argument("--length", type=float, default=0.250)
+    po.add_argument("--width", type=float, default=0.030)
+    po.add_argument("--thickness", type=float, default=0.008)
+    po.add_argument("--modulus", type=float, default=69.0e9)
+    po.add_argument("--density", type=float, default=2700.0)
+    po.add_argument("--load", type=float, default=20.0)
+    po.add_argument("--at", type=float, default=0.3, help="load station as a fraction of the span")
+    po.add_argument("--position-mesh", type=int, default=8)
+    po.add_argument("--out", default="results")
+    po.add_argument("--json", action="store_true")
+    po.set_defaults(func=cmd_pointload)
     bl = sub.add_parser("bolt", help="the payload's joint stiffness, and what it costs the first mode")
     bl.add_argument("--length", type=float, default=0.25)
     bl.add_argument("--width", type=float, default=0.030)

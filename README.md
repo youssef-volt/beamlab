@@ -658,6 +658,64 @@ and the number that decides which is the joint's rotational stiffness divided by
 4EI/L - 0.002 at the soft end of this table and 21 at the hard end. Nothing here measures a bolt
 pattern, and a single M4 through a plastic boss is not in this table's stiff half.
 
+## A point load that is not on a node
+
+The exactness claim above is about polynomial loads assembled consistently, and it holds at the nodes.
+A point load inside an element is not polynomial there: the exact solution has a kink under the load
+and the cubic shape function does not. This is where the claim stops, and what the stop costs.
+
+```bash
+python3 -m beamlab pointload
+```
+```
+| elements | load on a node | tip error | error under the load |
+| ---: | :---: | ---: | ---: |
+| 1 | no | 0.000% | -34.300% |
+| 2 | no | 0.000% | 0.000% |
+| 4 | no | 0.000% | -0.237% |
+| 5 | no | 0.000% | -0.463% |
+| 8 | no | 0.000% | -0.100% |
+| 10 | yes | 0.000% | 0.000% |
+| 16 | no | 0.000% | 0.000% |
+| 20 | yes | 0.000% | 0.000% |
+| 32 | no | 0.000% | 0.000% |
+| 64 | no | 0.000% | 0.000% |
+```
+
+The tip is exact at every mesh in that table, and so is every node, because the consistent load
+reproduces the nodal answer of a point force exactly: the largest tip error here is 1e-8% at sixty-four
+elements, which is the solver's own round-off and not the model. The error lives between the nodes, and
+only in the one element that carries the load: everywhere else the interpolant matches the closed form
+to round-off, since the exact solution is a single cubic on each side of the load. Inside the
+carrying element it does not, and the number does not fall monotonically with the mesh - 34.3% low at
+one element, 0.24% at four, 0.46% at five, 0.10% at eight. The reason is the second table below: at a
+fixed station the load lands at a different place inside its element for each mesh, and that position
+is what the error tracks. The meshes that put the load on a node have no carrying element at all,
+which is the control, and both of them here are exact.
+
+```bash
+python3 -m beamlab pointload --position-mesh 8
+```
+```
+| load at, of the span | on a node | error under the load | tip error |
+| ---: | :---: | ---: | ---: |
+| 0.2000 | no | 0.000% | 0.000% |
+| 0.2125 | no | 0.000% | 0.000% |
+| 0.2250 | no | 0.000% | 0.000% |
+| 0.2375 | no | 0.000% | 0.000% |
+| 0.2500 | yes | 0.000% | 0.000% |
+| 0.2625 | no | -0.008% | 0.000% |
+| 0.2750 | no | -0.038% | 0.000% |
+| 0.2875 | no | -0.076% | 0.000% |
+| 0.3000 | no | -0.100% | 0.000% |
+```
+
+So a table indexed by element count alone reads as convergence and hides the real dependence. The
+practical rule this leaves is the same one the payload section reaches from the other direction: put
+the node where the thing is. A load or a payload between two nodes is not wrong, it is approximate in
+its own element only, and the error is a fraction of a percent once the mesh is fine enough that the
+station is a small part of an element away from the node.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -756,11 +814,14 @@ python3 -m beamlab materials
 # 3e. a payload between two nodes, and what the snap costs the first mode
 python3 -m beamlab snap
 
+# 3f. a point load between two nodes, and where the exactness claim stops
+python3 -m beamlab pointload
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 108 checks
+python3 tests/test_beamlab.py     # 113 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
