@@ -28,6 +28,14 @@ a nodal load, because the exact solution is a cubic and the element contains eve
 frequencies are not**, because the mode shapes are still cubics, and the mesh convergence is measured
 rather than assumed.
 
+## Run it
+
+```bash
+pip install -r requirements.txt
+python3 -m beamlab verify      # the solver against the closed form, and the convergence table
+python3 tests/test_beamlab.py
+```
+
 ## The solver against the closed form
 
 ```bash
