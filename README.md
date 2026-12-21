@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="docs/index.html"><b>Demo page</b></a> &nbsp;·&nbsp;
   <a href="#the-solver-against-the-closed-form">Verified</a> &nbsp;·&nbsp;
   <a href="#the-same-mass-spent-deeper">The bracket trade</a> &nbsp;·&nbsp;
   <a href="#limits">Limits</a> &nbsp;·&nbsp;
@@ -871,6 +872,9 @@ python3 -m beamlab pointload
 
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
+
+# 4b. rebuild the demo page from the same commands this README quotes
+python3 tools/make_page.py
 
 # 5. tests, no pytest needed
 python3 tests/test_beamlab.py     # 119 checks
