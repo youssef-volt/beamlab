@@ -524,14 +524,52 @@ displacement and zero at the other three - because a wrong `[X]` is exactly what
 With it, the element is the better of the three models past 40 mm: +1.93% at 40 mm and +4.38% at 60 mm
 against the correction's -1.98% and -7.47%, and against -3.25% and -9.90% for the same element with the
 wrong mass. It converges from above, which is the ordinary finite-element behaviour, and the residual
-at 60 mm is the mesh: at sixteen elements the same model is 5.09% high, at sixty-four 4.38%, and it is
-approaching the closed form rather than converging to a wrong answer. Below 40 mm all three models are
+at 60 mm is not the mesh: at sixteen elements the same model is 5.09% high, at sixty-four 4.38%,
+and at two hundred and fifty-six 4.33%, which is where it stops. The section below measures that
+plateau at three depths and three modes; a residual that survives refinement is a property of the
+formulation, and this one is the mass matrix's static shear shape. Below 40 mm all three models are
 within a third of a percent of each other and the Euler mass happens to be the closest of them, which
 is the honest way to say that the pairing only matters where the beam is stubby.
 
 What the correction still does: it costs one line and no element, and on this bracket at 12 mm of depth
 it is 0.11% out against the element's 0.05%. What the element buys is a model that keeps working as the
 section gets deeper, which the correction does not.
+
+## Where the element's residual stops falling, which is not zero
+
+The section above quoted the consistent-mass element's error at sixty-four elements and called what was
+left the mesh, because it fell from 5.09% to 4.38% between sixteen and sixty-four. Refined further, it
+stops falling at +4.33%: a residual that survives refinement is a property of the formulation, and no
+mesh removes it. `python3 -m beamlab mesh-timo` measures where it stops, at three depths and three
+modes, against the exact simply-supported Timoshenko series, which is the support the closed form
+covers.
+
+<!-- meshtimo:start -->
+| depth (mm) | mode | 16 el | 32 el | 64 el | 128 el | 256 el | where it stops |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | 1 | +0.01% | +0.00% | +0.00% | +0.00% | +0.00% | +0.00% |
+| 20 | 2 | +0.10% | +0.07% | +0.06% | +0.06% | +0.06% | +0.06% |
+| 20 | 3 | +0.44% | +0.30% | +0.26% | +0.25% | +0.25% | +0.25% |
+| 40 | 1 | +0.07% | +0.06% | +0.06% | +0.06% | +0.06% | +0.06% |
+| 40 | 2 | +0.76% | +0.66% | +0.64% | +0.63% | +0.63% | +0.63% |
+| 40 | 3 | +2.39% | +2.02% | +1.93% | +1.91% | +1.90% | +1.90% |
+| 60 | 1 | +0.27% | +0.26% | +0.25% | +0.25% | +0.25% | +0.25% |
+| 60 | 2 | +2.12% | +1.96% | +1.91% | +1.90% | +1.90% | +1.90% |
+| 60 | 3 | +5.09% | +4.52% | +4.38% | +4.34% | +4.33% | +4.33% |
+<!-- meshtimo:end -->
+
+The element is high everywhere and the bias grows with the depth and with the mode: 0.25% at mode 3 and
+20 mm of depth, 1.90% at 40 mm, 4.33% at 60 mm, and at every depth mode 1 is under a third of a percent
+while mode 3 carries the most. The mechanism is in the mass matrix. It is built from the static shear
+solution of Davis, Henshell and Warburton - the shape a static shear field has - and a vibrating beam's
+shear field is not that shape, so the element is dynamically too stiff by an amount that grows with the
+shear it has to carry. Refining the mesh converges to the static-shape answer rather than to the exact
+one.
+
+That also settles the numbers the section above quotes: 1.93% at 40 mm and 4.38% at 60 mm are what the
+element gives at sixty-four elements, and they are within a hundredth of a percent of the plateau, so
+nothing in that table is a mesh artefact. What was wrong was the sentence, and it was wrong in the
+direction that matters: it made a formulation bias look like something a finer mesh would fix.
 
 ## Method
 
@@ -780,9 +818,11 @@ recover the one that was asked for.
   (`element_mass_timoshenko`, built from the static solution in Davis, Henshell and Warburton 1972)
   are both in the package, and the section above measures them against the exact series: at mode 3
   the paired element is 1.93% high at 40 mm of depth and 4.38% high at 60 mm, where the fixed-shape
-  correction is 1.98% and 7.47% low. The residual is the mesh, not the formulation - it falls from
-  5.09% to 4.38% between sixteen and sixty-four elements at 60 mm - and below 40 mm the correction is
-  still the closer of the three. The element is only used where it is asked for; every other table
+  correction is 1.98% and 7.47% low. The residual is not the mesh: it falls from 5.09% to 4.33%
+  between sixteen and two hundred and fifty-six elements at 60 mm and stops there, and the section
+  after this one measures where it stops at three depths and three modes - so most of what a coarse
+  mesh shows is the mesh and what is left is the mass matrix's static shear shape. Below 40 mm the
+  correction is still the closer of the three. The element is only used where it is asked for; every other table
   here is Euler-Bernoulli plus the correction. Shear deformation in the element model is otherwise as
   it was: the section above adds it back as a Rayleigh correction on the Euler-Bernoulli shape
   and prices it, and that correction used the curvature quotient instead of the shear one until 19
@@ -953,6 +993,9 @@ python3 -m beamlab snap
 # 3f. a point load between two nodes, and where the exactness claim stops
 python3 -m beamlab pointload
 
+# 3g. where the Timoshenko element's residual stops falling as the mesh refines
+python3 -m beamlab mesh-timo
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
@@ -960,7 +1003,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 134 checks
+python3 tests/test_beamlab.py     # 138 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

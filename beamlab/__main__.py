@@ -345,6 +345,21 @@ def cmd_midpin(args):
     print(beam.mid_pin_markdown(rows))
 
 
+def cmd_mesh_timo(args):
+    """Where the consistent-mass Timoshenko element's residual stops falling as the mesh refines."""
+    rows = beam.timoshenko_mesh_convergence(length_m=args.length, width_m=args.width,
+                                            elements=tuple(args.elements))
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "mesh_timo.json"), "w") as fh:
+            json.dump({"rows": rows, "length_m": args.length, "width_m": args.width}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.timoshenko_mesh_markdown(rows))
+    return rows
+
+
 def cmd_rayleigh(args):
     """Rayleigh damping fitted at two modes, and what it gives at the others."""
     rows = beam.rayleigh_damping_rows(length_m=args.length, EI=args.ei,
@@ -585,6 +600,13 @@ def build_parser():
     mp.add_argument("--out", default="results")
     mp.set_defaults(func=cmd_midpin)
 
+    mtm = sub.add_parser("mesh-timo", help="where the Timoshenko element's residual stops falling")
+    mtm.add_argument("--length", type=float, default=0.25)
+    mtm.add_argument("--width", type=float, default=0.025)
+    mtm.add_argument("--elements", type=int, nargs="+", default=[16, 32, 64, 128, 256])
+    mtm.add_argument("--out", default="results")
+    mtm.add_argument("--json", action="store_true")
+    mtm.set_defaults(func=cmd_mesh_timo)
     ra = sub.add_parser("rayleigh", help="damping the frequency problem does not have")
     ra.add_argument("--length", type=float, default=0.25)
     ra.add_argument("--ei", type=float, default=298.08)

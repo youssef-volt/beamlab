@@ -21,6 +21,7 @@ SECTIONS = [
     ("pointload", "A point load between two nodes"),
     ("rootspring", "What a bolted root costs the first mode"),
     ("shear", "What shear deformation costs"),
+    ("mesh-timo", "Where the element's residual stops falling"),
     ("rotary", "Rotary inertia, mode by mode"),
     ("rayleigh", "Damping, which the frequency problem does not have"),
     ("bolt", "The joint the payload hangs on"),

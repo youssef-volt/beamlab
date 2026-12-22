@@ -1712,3 +1712,57 @@ def shear_element_markdown(rows, mode: int = 3) -> str:
             r["f_element_hz"], r["f_consistent_hz"], r["f_exact_timoshenko_hz"],
             r["correction_error_pct"], r["element_error_pct"], r["consistent_error_pct"]))
     return "\n".join(lines)
+
+
+def timoshenko_mesh_convergence(length_m: float, width_m: float,
+                                depths_m=(0.020, 0.040, 0.060), modes=(1, 2, 3),
+                                elements=(16, 32, 64, 128, 256), E_pa: float = 69.0e9,
+                                density: float = 2700.0, nu: float = 0.33,
+                                k_shear: float = 5.0 / 6.0):
+    """Where the consistent-mass Timoshenko element's error stops falling as the mesh refines.
+
+    The Limits used to say the residual against the exact series was the mesh. It is not: the error
+    falls with the element count and then stops falling, at a value that grows with depth and with
+    mode. A residual that survives refinement is a property of the formulation - the element's mass
+    matrix is built from the static shear solution, which is not the dynamic one - and no mesh
+    removes it. This measures where it stops, per depth and per mode, against the exact
+    simply-supported Timoshenko series, which is the support the closed form covers.
+    """
+    rows = []
+    for depth in depths_m:
+        area = width_m * depth
+        inertia = width_m * depth ** 3 / 12.0
+        EI = E_pa * inertia
+        mass_per_m = density * area
+        rotary = density * inertia
+        G = E_pa / (2.0 * (1.0 + nu))
+        shear_ga = k_shear * G * area
+        exact = exact_timoshenko_frequencies(length_m, EI, mass_per_m, rotary, E_pa, nu,
+                                             k_shear, max(modes))
+        for mode in modes:
+            meshes = []
+            for n in elements:
+                f = frequencies(n, length_m, EI, mass_per_m, mode, "simply_supported",
+                                rotary_per_m=rotary, shear_ga_n=shear_ga,
+                                timoshenko_mass=True)[mode - 1]
+                meshes.append({"elements": n, "f_hz": f,
+                               "error_pct": 100.0 * (f - exact[mode - 1]) / exact[mode - 1]})
+            rows.append({"depth_m": depth, "depth_over_length": depth / length_m, "mode": mode,
+                         "exact_hz": exact[mode - 1], "meshes": meshes,
+                         "coarse_pct": meshes[0]["error_pct"],
+                         "plateau_pct": meshes[-1]["error_pct"],
+                         "fall_pct": meshes[0]["error_pct"] - meshes[-1]["error_pct"]})
+    return rows
+
+
+def timoshenko_mesh_markdown(rows) -> str:
+    """The convergence table: one row per depth and mode, one column per mesh."""
+    elements = [m["elements"] for m in rows[0]["meshes"]]
+    lines = ["| depth (mm) | mode | " + " | ".join("%d el" % n for n in elements)
+             + " | where it stops |",
+             "| ---: | ---: | " + " | ".join("---:" for _ in elements) + " | ---: |"]
+    for r in rows:
+        lines.append("| %.0f | %d | " % (1000.0 * r["depth_m"], r["mode"])
+                     + " | ".join("%+.2f%%" % m["error_pct"] for m in r["meshes"])
+                     + " | %+.2f%% |" % r["plateau_pct"])
+    return "\n".join(lines)

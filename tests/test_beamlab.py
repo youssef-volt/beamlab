@@ -606,6 +606,22 @@ check("the README quotes the mid-pin table the code produces",
       all(line in _readme for line in beam.mid_pin_markdown(_mp).splitlines()
           if line.startswith("|")))
 
+# the element's residual does not refine away. It falls with the mesh and stops, and where it stops
+# grows with the depth and the mode: a residual that survives refinement is the formulation, not the
+# mesh, which is what the Limits and the section above used to call it.
+_mesh = beam.timoshenko_mesh_convergence(0.25, 0.025)
+_deep = [r for r in _mesh if r["depth_m"] == 0.060 and r["mode"] == 3][0]
+_shallow = [r for r in _mesh if r["depth_m"] == 0.020 and r["mode"] == 1][0]
+check("the deep mode-3 error falls as the mesh refines", _deep["plateau_pct"] < _deep["coarse_pct"],
+      (_deep["coarse_pct"], _deep["plateau_pct"]))
+check("and it stops well above zero, so what is left is not the mesh",
+      4.0 < _deep["plateau_pct"] < 4.6, _deep["plateau_pct"])
+check("the plateau grows with the depth and with the mode",
+      _shallow["plateau_pct"] < 0.05 < _deep["plateau_pct"],
+      (_shallow["plateau_pct"], _deep["plateau_pct"]))
+check("the README quotes the convergence table, row for row",
+      all(line in readme for line in beam.timoshenko_mesh_markdown(_mesh).splitlines()))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
