@@ -1823,6 +1823,61 @@ def elastica_tip(length_m: float, EI: float, load_n: float, n: int = 1000, itera
     return dy, dx, theta[-1]
 
 
+def yield_load_n(section, length_m: float, yield_pa: float, support: str = "cantilever") -> float:
+    """The tip load at which the extreme fibre at the root reaches yield.
+
+    ``sigma = M c / I = M / Z`` at the section where the moment is largest, and the moment is ``P L``
+    for a cantilever's tip load or ``P L / 4`` for a simply supported span loaded at mid-span. So the
+    load that yields is ``sigma_y Z / L``, or four times that for the simply supported case. This is
+    the number the Limits leave out when they say a bracket loaded past its yield is outside the
+    model: the model has a stiffness and no strength, and this is the load at which the strength it
+    does not carry would be reached.
+    """
+    moment_per_newton = length_m if support == "cantilever" else 0.25 * length_m
+    return yield_pa * section["section_modulus_m3"] / moment_per_newton
+
+
+def yield_rows(width_m: float = 0.030, depths_mm=(12, 20, 40, 60), length_m: float = 0.25,
+               materials=None):
+    """Yield against buckling, depth by depth and material by material, on the bracket's own geometry.
+
+    The two failure modes a slender bracket has are not on the same scale, and the tables above only
+    ever price one of them: the buckling section reaches Euler's load to five figures, and nothing in
+    the package says whether the bracket could ever be loaded that far. This puts the two side by side
+    - the load that yields the root and the load that buckles the beam - and adds the deflection at
+    yield, because that is the number that says whether the linear model was still telling the truth
+    when it got there.
+    """
+    from . import section as section_mod
+    materials = materials or section_mod.MATERIALS
+    rows = []
+    for depth_mm in depths_mm:
+        depth_m = depth_mm / 1000.0
+        for name, material in materials.items():
+            sec = section_mod.rectangle(width_m, depth_m, material["density_kg_m3"])
+            EI = material["E_pa"] * sec["I_m4"]
+            p_yield = yield_load_n(sec, length_m, material["yield_pa"])
+            p_euler = math.pi ** 2 * EI / (4.0 * length_m ** 2)
+            tip = p_yield * length_m ** 3 / (3.0 * EI)
+            rows.append({"depth_mm": depth_mm, "material": name, "yield_load_n": p_yield,
+                         "euler_load_n": p_euler, "euler_over_yield": p_euler / p_yield,
+                         "tip_at_yield_mm": 1000.0 * tip, "tip_over_length": tip / length_m})
+    return rows
+
+
+def yield_markdown(rows) -> str:
+    """The table: what yields, what buckles, and how far the tip has moved when it yields."""
+    out = ["| depth (mm) | material | yield load (N) | Euler load (N) | Euler / yield |"
+           " tip at yield (mm) | tip / length |",
+           "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d | %s | %.1f | %.0f | %.1f | %.1f | 1/%.0f |"
+                   % (r["depth_mm"], r["material"], r["yield_load_n"], r["euler_load_n"],
+                      r["euler_over_yield"], r["tip_at_yield_mm"],
+                      round(1.0 / r["tip_over_length"])))
+    return "\n".join(out)
+
+
 def elastica_rows(length_m: float = 0.25, EI: float = 70.0, loads=ELASTICA_LOADS) -> list[dict]:
     """How far the linear answer is from the elastica, over the loads that make it matter.
 

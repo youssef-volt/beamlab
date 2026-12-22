@@ -76,11 +76,15 @@ def circle(diameter_m: float, density_kg_m3: float = 2700.0):
 
 
 #: aluminium, the default: 2700 kg/m3 and 69 GPa
-ALUMINIUM = {"E_pa": 69.0e9, "density_kg_m3": 2700.0}
-#: steel: 7850 kg/m3 and 200 GPa
-STEEL = {"E_pa": 200.0e9, "density_kg_m3": 7850.0}
-#: titanium 6-4: 4430 kg/m3 and 110 GPa
-TITANIUM = {"E_pa": 110.0e9, "density_kg_m3": 4430.0}
+#: 6061-T6. Yield 276 MPa is ASM MatWeb's typical tensile yield for the temper; the modulus and
+#: density are the usual handbook pair and are what every table in this package uses.
+ALUMINIUM = {"E_pa": 69.0e9, "density_kg_m3": 2700.0, "yield_pa": 276.0e6}
+#: structural steel to EN 10025-2 S275: 7850 kg/m3, 200 GPa, and 275 MPa minimum yield for plate up
+#: to 16 mm, which is the grade's own name.
+STEEL = {"E_pa": 200.0e9, "density_kg_m3": 7850.0, "yield_pa": 275.0e6}
+#: titanium 6-4, annealed: 4430 kg/m3 and 110 GPa. Yield 830 MPa is ASM MatWeb's annealed tensile
+#: yield; the modulus there is 114 GPa, and 110 is kept because it is what every table here uses.
+TITANIUM = {"E_pa": 110.0e9, "density_kg_m3": 4430.0, "yield_pa": 830.0e6}
 
 #: the three this package carries, by name
 MATERIALS = {"aluminium": ALUMINIUM, "steel": STEEL, "titanium": TITANIUM}

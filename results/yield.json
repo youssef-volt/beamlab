@@ -1,0 +1,114 @@
+{
+ "rows": [
+  {
+   "depth_mm": 12,
+   "material": "aluminium",
+   "yield_load_n": 794.88,
+   "euler_load_n": 11767.726719506863,
+   "euler_over_yield": 14.804406601634037,
+   "tip_at_yield_mm": 13.888888888888888,
+   "tip_over_length": 0.05555555555555555
+  },
+  {
+   "depth_mm": 12,
+   "material": "steel",
+   "yield_load_n": 792.0,
+   "euler_load_n": 34109.35281016482,
+   "euler_over_yield": 43.06736465929902,
+   "tip_at_yield_mm": 4.774305555555556,
+   "tip_over_length": 0.019097222222222224
+  },
+  {
+   "depth_mm": 12,
+   "material": "titanium",
+   "yield_load_n": 2390.4,
+   "euler_load_n": 18760.144045590652,
+   "euler_over_yield": 7.8481191623120194,
+   "tip_at_yield_mm": 26.19949494949495,
+   "tip_over_length": 0.1047979797979798
+  },
+  {
+   "depth_mm": 20,
+   "material": "aluminium",
+   "yield_load_n": 2208.0000000000005,
+   "euler_load_n": 54480.21629401326,
+   "euler_over_yield": 24.674011002723393,
+   "tip_at_yield_mm": 8.333333333333334,
+   "tip_over_length": 0.03333333333333333
+  },
+  {
+   "depth_mm": 20,
+   "material": "steel",
+   "yield_load_n": 2200.0000000000005,
+   "euler_load_n": 157913.67041742976,
+   "euler_over_yield": 71.7789410988317,
+   "tip_at_yield_mm": 2.864583333333333,
+   "tip_over_length": 0.011458333333333333
+  },
+  {
+   "depth_mm": 20,
+   "material": "titanium",
+   "yield_load_n": 6640.000000000001,
+   "euler_load_n": 86852.51872958637,
+   "euler_over_yield": 13.080198603853368,
+   "tip_at_yield_mm": 15.719696969696967,
+   "tip_over_length": 0.06287878787878787
+  },
+  {
+   "depth_mm": 40,
+   "material": "aluminium",
+   "yield_load_n": 8832.000000000002,
+   "euler_load_n": 435841.7303521061,
+   "euler_over_yield": 49.348022005446786,
+   "tip_at_yield_mm": 4.166666666666667,
+   "tip_over_length": 0.016666666666666666
+  },
+  {
+   "depth_mm": 40,
+   "material": "steel",
+   "yield_load_n": 8800.000000000002,
+   "euler_load_n": 1263309.363339438,
+   "euler_over_yield": 143.5578821976634,
+   "tip_at_yield_mm": 1.4322916666666665,
+   "tip_over_length": 0.005729166666666666
+  },
+  {
+   "depth_mm": 40,
+   "material": "titanium",
+   "yield_load_n": 26560.000000000004,
+   "euler_load_n": 694820.149836691,
+   "euler_over_yield": 26.160397207706737,
+   "tip_at_yield_mm": 7.8598484848484835,
+   "tip_over_length": 0.031439393939393934
+  },
+  {
+   "depth_mm": 60,
+   "material": "aluminium",
+   "yield_load_n": 19871.999999999996,
+   "euler_load_n": 1470965.8399383577,
+   "euler_over_yield": 74.02203300817018,
+   "tip_at_yield_mm": 2.7777777777777777,
+   "tip_over_length": 0.011111111111111112
+  },
+  {
+   "depth_mm": 60,
+   "material": "steel",
+   "yield_load_n": 19799.999999999996,
+   "euler_load_n": 4263669.101270602,
+   "euler_over_yield": 215.33682329649508,
+   "tip_at_yield_mm": 0.954861111111111,
+   "tip_over_length": 0.0038194444444444443
+  },
+  {
+   "depth_mm": 60,
+   "material": "titanium",
+   "yield_load_n": 59759.99999999999,
+   "euler_load_n": 2345018.0056988313,
+   "euler_over_yield": 39.2405958115601,
+   "tip_at_yield_mm": 5.23989898989899,
+   "tip_over_length": 0.02095959595959596
+  }
+ ],
+ "width_m": 0.03,
+ "length_m": 0.25
+}

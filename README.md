@@ -850,6 +850,50 @@ stops, at 78.7 degrees for `P L^2 / EI` of 8, because a cantilever under a dead 
 never bend past vertical. Beyond that the beam is being dragged, which is a different problem and one
 this repository does not have.
 
+## What yields, which is long before what buckles
+
+The Limits say a bracket loaded past its yield is outside this model entirely. That is true, and it
+leaves an obvious question unanswered: how far outside? The package carries a stiffness and no
+strength, so nothing in it says at what load the strength it does not model would be reached. The
+answer is closed form - `sigma = M c / I = M / Z` at the root, with `M = P L` for a tip load on a
+cantilever - so the load that yields is `sigma_y Z / L`, and the buckling section's Euler load can be
+put beside it. The three materials now carry a yield strength for this and nothing else: 276 MPa for
+6061-T6 and 830 MPa for annealed Ti-6Al-4V, both ASM MatWeb's typical tensile yield, and 275 MPa for
+S275 plate to EN 10025-2, which is the grade's own name.
+
+```bash
+python3 -m beamlab yield
+```
+```
+| depth (mm) | material | yield load (N) | Euler load (N) | Euler / yield | tip at yield (mm) | tip / length |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 12 | aluminium | 794.9 | 11768 | 14.8 | 13.9 | 1/18 |
+| 12 | steel | 792.0 | 34109 | 43.1 | 4.8 | 1/52 |
+| 12 | titanium | 2390.4 | 18760 | 7.8 | 26.2 | 1/10 |
+| 20 | aluminium | 2208.0 | 54480 | 24.7 | 8.3 | 1/30 |
+| 20 | steel | 2200.0 | 157914 | 71.8 | 2.9 | 1/87 |
+| 20 | titanium | 6640.0 | 86853 | 13.1 | 15.7 | 1/16 |
+| 40 | aluminium | 8832.0 | 435842 | 49.3 | 4.2 | 1/60 |
+| 40 | steel | 8800.0 | 1263309 | 143.6 | 1.4 | 1/175 |
+| 40 | titanium | 26560.0 | 694820 | 26.2 | 7.9 | 1/32 |
+| 60 | aluminium | 19872.0 | 1470966 | 74.0 | 2.8 | 1/90 |
+| 60 | steel | 19800.0 | 4263669 | 215.3 | 1.0 | 1/262 |
+| 60 | titanium | 59760.0 | 2345018 | 39.2 | 5.2 | 1/48 |
+```
+
+Yield comes first everywhere, by a factor of 7.8 to 215. The tightest row is titanium at 12 mm, where
+Euler's load is 7.8 times the load that yields the root; the loosest is steel at 60 mm at 215 times.
+That is not a small correction to the buckling section: it says the loads in that table are loads this
+bracket could never carry, and that the failure mode which ends it is strength, not stability. The
+element model reaching Euler's load to five figures is still the right check of the element - it is
+just a check of something the bracket does not do.
+
+The last two columns say whether the linear model was still telling the truth when it got there. The
+tip has moved between a tenth of the length and a two-hundred-and-sixtieth of it at yield, and the
+section above prices that range: at `P L^2 / EI` of 0.5, which is past every one of these rows, the
+linear answer is 2.8% out. So the model reaches yield while it is still linear, and the thing that
+ends it is the assumption this section adds, not the small-deflection one it already had.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -897,7 +941,10 @@ this repository does not have.
   damping is a per-mode statement this model cannot make, and the frequencies are safe. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
   section above shows the element model reaching Euler's load to five figures - 11767.7 N for this
   bracket as a cantilever - but past that load the linear assumption has already failed, so there is
-  nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely. One whose deflection is large
+  nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely, and the section on yield says how far
+  that is: the root yields at 795 N on the 12 mm aluminium bracket, where Euler's load is 11768 N, and
+  across the three materials and four depths the yield load comes 7.8 to 215 times before the buckling
+  load, so strength is what ends every bracket in that table rather than stability. One whose deflection is large
   enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
   solves it without the small-deflection assumption (the section above), and the linear answer is
   optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
@@ -1046,7 +1093,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 143 checks
+python3 tests/test_beamlab.py     # 148 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

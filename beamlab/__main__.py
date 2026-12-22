@@ -377,6 +377,27 @@ def cmd_rayleigh(args):
     return rows
 
 
+def cmd_yield(args):
+    """Yield against buckling on the bracket's own geometry: which failure the model can reach."""
+    rows = beam.yield_rows(width_m=args.width, depths_mm=tuple(args.depths), length_m=args.length)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "yield.json"), "w") as fh:
+            json.dump({"rows": rows, "width_m": args.width, "length_m": args.length}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.yield_markdown(rows))
+    tightest = min(rows, key=lambda r: r["euler_over_yield"])
+    loosest = max(rows, key=lambda r: r["euler_over_yield"])
+    print("")
+    print("Yield comes first everywhere: the closest the two get is %s at %d mm, where Euler is %.1f "
+          "times the load that yields the root, and the furthest is %s at %d mm at %.1f times."
+          % (tightest["material"], tightest["depth_mm"], tightest["euler_over_yield"],
+             loosest["material"], loosest["depth_mm"], loosest["euler_over_yield"]))
+    return rows
+
+
 def cmd_elastica(args):
     """A cantilever pushed past small deflection, which is the case the element model excludes."""
     rows = beam.elastica_rows(args.length, args.EI, loads=tuple(args.loads))
@@ -639,6 +660,14 @@ def build_parser():
     ra.add_argument("--out", default="results")
     ra.add_argument("--json", action="store_true")
     ra.set_defaults(func=cmd_rayleigh)
+
+    yd = sub.add_parser("yield", help="the load that yields the root, against the load that buckles")
+    yd.add_argument("--width", type=float, default=0.030)
+    yd.add_argument("--length", type=float, default=0.25)
+    yd.add_argument("--depths", type=float, nargs="+", default=[12, 20, 40, 60], help="depths, mm")
+    yd.add_argument("--out", default="results")
+    yd.add_argument("--json", action="store_true")
+    yd.set_defaults(func=cmd_yield)
 
     el = sub.add_parser("elastica", help="a cantilever past small deflection, solved without the assumption")
     el.add_argument("--length", type=float, default=0.25)

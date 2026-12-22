@@ -126,6 +126,25 @@ for _cmd in ("verify", "bracket"):
     check("the README's %s block is that command's own output, verbatim" % _cmd,
           ("```\n" + _text + "\n```") in readme, "%d lines" % len(_text.splitlines()))
 
+_yield_rows = beam.yield_rows()
+check("the README quotes the yield table, row for row",
+      beam.yield_markdown(_yield_rows) in readme,
+      "%d rows" % len(_yield_rows))
+_y12 = [r for r in _yield_rows if r["depth_mm"] == 12 and r["material"] == "aluminium"][0]
+_sec12 = section.rectangle(0.030, 0.012, 2700.0)
+check("the load that yields is sigma_y Z / L, on the bracket's own section",
+      abs(_y12["yield_load_n"] - 276.0e6 * _sec12["section_modulus_m3"] / 0.25) < 1e-6,
+      "%.3f N" % _y12["yield_load_n"])
+check("the load that buckles is pi^2 EI / 4 L^2, which is the number the buckling section prints",
+      abs(_y12["euler_load_n"] - 11767.7) < 1.0, "%.1f N" % _y12["euler_load_n"])
+check("yield comes before Euler on every row, so strength ends the bracket and not stability",
+      all(r["euler_over_yield"] > 1.0 for r in _yield_rows),
+      "%.1f to %.1f" % (min(r["euler_over_yield"] for r in _yield_rows),
+                        max(r["euler_over_yield"] for r in _yield_rows)))
+check("and the tip has moved less than a fifth of the length at yield, so the model was still linear",
+      all(r["tip_over_length"] < 0.2 for r in _yield_rows),
+      "worst 1/%.0f" % min(1.0 / r["tip_over_length"] for r in _yield_rows))
+
 check("every module and tool is named in the layout block",
       all(name in readme for name in ("beamlab/beam.py", "beamlab/section.py", "beamlab/__main__.py",
                                       "tests/test_beamlab.py", "tools/make_figures.py")), "")
