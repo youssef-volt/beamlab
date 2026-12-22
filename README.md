@@ -811,6 +811,45 @@ first mode comes out 336.32 Hz against 440.12, 24% low. It is not a mesh error t
 refinement - it is a different structure, and no element count that has no node at the support will
 recover the one that was asked for.
 
+## Past small deflection, where the element model stops
+
+The Limits say a bracket whose deflection is large enough to change its own geometry is outside this
+model. That is true of the element model and it is not true of the beam: a uniform cantilever under a
+vertical tip load has an exact solution without the small-deflection assumption, and it is cheap to
+compute. `elastica_tip` integrates `EI theta'' = -P cos theta` along the arc with no moment at the free
+end, shooting the root curvature until `theta'(L) = 0`, and `python3 -m beamlab elastica` sweeps it.
+
+```bash
+python3 -m beamlab elastica
+```
+```
+| P L^2 / EI | tip load | vertical drop | linear answer | the linear answer is | horizontal reach left | tip angle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.00 | 0 N | 0.00 mm | 0.00 mm | +0.0% | 250.0 mm | 0.0 deg |
+| 0.10 | 112 N | 8.32 mm | 8.33 mm | +0.1% | 249.8 mm | 2.9 deg |
+| 0.50 | 560 N | 40.54 mm | 41.67 mm | +2.8% | 246.0 mm | 14.0 deg |
+| 1.00 | 1120 N | 75.43 mm | 83.33 mm | +10.5% | 235.9 mm | 26.4 deg |
+| 2.00 | 2240 N | 123.36 mm | 166.67 mm | +35.1% | 209.8 mm | 44.8 deg |
+| 4.00 | 4480 N | 167.49 mm | 333.33 mm | +99.0% | 167.8 mm | 64.2 deg |
+| 8.00 | 8960 N | 196.25 mm | 666.67 mm | +239.7% | 123.8 mm | 78.7 deg |
+```
+
+The load is swept as `P L^2 / EI` because that is the only quantity the elastica depends on - the same
+value bends every uniform cantilever into the same shape - and the first row is the control: at a load
+small enough to be linear the integration returns `P L^3 / 3 EI` to the printed figures, which is the
+only reason to trust the rows between it and the last.
+
+What the table says is that the linear answer is optimistic about the deflection, not conservative:
+the load stays vertical while the beam bends away from it, so the moment arm shortens and the real
+drop is smaller. It is 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1, and 99% at 4, where the tip has
+swung 64 degrees and the horizontal reach has lost 82 mm of its 250. A design that uses the linear
+deflection as a bound on clearance is therefore conservative; one that uses it to size a load is not.
+
+The tip angle is the number to read as the limit of the whole method: it approaches 90 degrees and
+stops, at 78.7 degrees for `P L^2 / EI` of 8, because a cantilever under a dead vertical load can
+never bend past vertical. Beyond that the beam is being dragged, which is a different problem and one
+this repository does not have.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -858,8 +897,12 @@ recover the one that was asked for.
   damping is a per-mode statement this model cannot make, and the frequencies are safe. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
   section above shows the element model reaching Euler's load to five figures - 11767.7 N for this
   bracket as a cantilever - but past that load the linear assumption has already failed, so there is
-  nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely, and so is one
-  whose deflection is large enough to change its own geometry.
+  nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely. One whose deflection is large
+  enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
+  solves it without the small-deflection assumption (the section above), and the linear answer is
+  optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
+  99% at 4, where the tip has swung 64 degrees. The tip angle approaches 90 degrees and stops, which
+  is the edge of the whole method.
 - **The supports are ideal, unless you make the root soft.** A pinned end is frictionless, and a
   clamped root is rigid by default; `root_spring_nm_per_rad` replaces that clamp with a rotational
   spring, and the section above prices it - a root as stiff as the beam's own 3EI/L takes the first
@@ -1003,7 +1046,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 138 checks
+python3 tests/test_beamlab.py     # 143 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

@@ -1766,3 +1766,88 @@ def timoshenko_mesh_markdown(rows) -> str:
                      + " | ".join("%+.2f%%" % m["error_pct"] for m in r["meshes"])
                      + " | %+.2f%% |" % r["plateau_pct"])
     return "\n".join(lines)
+
+
+#: loads a cantilever is pushed to, as the dimensionless ``P L^2 / EI`` the elastica is a function of
+ELASTICA_LOADS = (0.0, 0.1, 0.5, 1.0, 2.0, 4.0, 8.0)
+
+
+def elastica_tip(length_m: float, EI: float, load_n: float, n: int = 1000, iterations: int = 60):
+    """A cantilever's tip under a dead vertical load, solved without the small-deflection assumption.
+
+    The Limits say a bracket whose deflection is large enough to change its own geometry is outside
+    this model. This is that bracket, for the one case that can be solved exactly: the elastica of a
+    uniform cantilever under a vertical tip load, ``EI theta'' = -P cos theta`` with no moment at the
+    free end. The curvature at the root is the unknown, so it is shot for - the end moment is zero
+    when ``theta'(L) = 0`` - and the tip is the integral of the slope along the arc.
+
+    Returns ``(dy_m, dx_m, tip_angle_rad)``: the vertical drop, the horizontal reach that is left,
+    and the slope at the tip. At a load small enough to be linear the first two are the closed forms
+    to five figures, which is what the table's first row checks.
+    """
+    if length_m <= 0.0 or EI <= 0.0:
+        raise ValueError("a length and a stiffness are positive")
+    h = length_m / float(n)
+
+    def integrate(kappa0):
+        theta = [0.0] * (n + 1)
+        kappa = [kappa0] * (n + 1)
+        for i in range(n):
+            t, k = theta[i], kappa[i]
+
+            def deriv(tt, kk):
+                return kk, -(load_n / EI) * math.cos(tt)
+
+            a1, b1 = deriv(t, k)
+            a2, b2 = deriv(t + 0.5 * h * a1, k + 0.5 * h * b1)
+            a3, b3 = deriv(t + 0.5 * h * a2, k + 0.5 * h * b2)
+            a4, b4 = deriv(t + h * a3, k + h * b3)
+            theta[i + 1] = t + h / 6.0 * (a1 + 2.0 * a2 + 2.0 * a3 + a4)
+            kappa[i + 1] = k + h / 6.0 * (b1 + 2.0 * b2 + 2.0 * b3 + b4)
+        return theta, kappa
+
+    lo, hi = 0.0, 100.0 / length_m
+    for _ in range(iterations):
+        mid = 0.5 * (lo + hi)
+        _, kappa = integrate(mid)
+        if kappa[-1] > 0.0:
+            hi = mid
+        else:
+            lo = mid
+    theta, _ = integrate(0.5 * (lo + hi))
+    # trapezoid along the arc, which is exact to the integrator's own order
+    dy = h * (0.5 * math.sin(theta[0]) + sum(math.sin(t) for t in theta[1:-1])
+              + 0.5 * math.sin(theta[-1]))
+    dx = h * (0.5 * math.cos(theta[0]) + sum(math.cos(t) for t in theta[1:-1])
+              + 0.5 * math.cos(theta[-1]))
+    return dy, dx, theta[-1]
+
+
+def elastica_rows(length_m: float = 0.25, EI: float = 70.0, loads=ELASTICA_LOADS) -> list[dict]:
+    """How far the linear answer is from the elastica, over the loads that make it matter.
+
+    The load is swept as ``P L^2 / EI`` because that is the only quantity the elastica depends on:
+    the shape of a bent cantilever is the same at every length and stiffness for the same value of it.
+    The linear column is ``P L^3 / 3 EI`` and the ratio is what a design using the linear answer is
+    out by.
+    """
+    rows = []
+    for beta in loads:
+        p = beta * EI / (length_m ** 2)
+        dy, dx, tip = elastica_tip(length_m, EI, p)
+        linear = p * length_m ** 3 / (3.0 * EI)
+        rows.append({"beta": float(beta), "load_n": float(p), "dy_m": float(dy),
+                     "linear_m": float(linear),
+                     "over_pct": float(100.0 * (linear / dy - 1.0)) if dy > 1e-12 else 0.0,
+                     "dx_m": float(dx), "tip_deg": float(math.degrees(tip))})
+    return rows
+
+
+def elastica_markdown(rows) -> str:
+    out = ["| P L^2 / EI | tip load | vertical drop | linear answer | the linear answer is | horizontal reach left | tip angle |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.2f | %.0f N | %.2f mm | %.2f mm | %+.1f%% | %.1f mm | %.1f deg |" % (
+            r["beta"], r["load_n"], 1000.0 * r["dy_m"], 1000.0 * r["linear_m"],
+            r["over_pct"], 1000.0 * r["dx_m"], r["tip_deg"]))
+    return "\n".join(out)

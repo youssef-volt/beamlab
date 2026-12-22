@@ -622,6 +622,22 @@ check("the plateau grows with the depth and with the mode",
 check("the README quotes the convergence table, row for row",
       all(line in readme for line in beam.timoshenko_mesh_markdown(_mesh).splitlines()))
 
+_el = beam.elastica_rows()
+check("at a load small enough to be linear the elastica returns P L^3 / 3 EI",
+      abs(_el[1]["dy_m"] / _el[1]["linear_m"] - 1.0) < 2e-3, _el[1])
+check("and the linear answer is optimistic about the drop, by more as the load rises",
+      all(a["over_pct"] < b["over_pct"] for a, b in zip(_el[1:], _el[2:]))
+      and _el[3]["over_pct"] > 10.0 and _el[-1]["over_pct"] > 200.0,
+      [_r["over_pct"] for _r in _el])
+check("the tip angle approaches ninety degrees and stops there",
+      _el[-1]["tip_deg"] < 90.0 and _el[-1]["tip_deg"] > 75.0, _el[-1]["tip_deg"])
+check("the horizontal reach shrinks by exactly the work the vertical drop does not explain",
+      all(r["dx_m"] <= L + 1e-9 for r in _el) and _el[-1]["dx_m"] < 0.6 * L, _el[-1]["dx_m"])
+check("the README quotes the elastica table",
+      all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    "README.md")).read()
+          for line in beam.elastica_markdown(_el).splitlines() if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

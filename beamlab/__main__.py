@@ -377,6 +377,29 @@ def cmd_rayleigh(args):
     return rows
 
 
+def cmd_elastica(args):
+    """A cantilever pushed past small deflection, which is the case the element model excludes."""
+    rows = beam.elastica_rows(args.length, args.EI, loads=tuple(args.loads))
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "elastica.json"), "w") as fh:
+            json.dump({"rows": rows, "length_m": args.length, "EI_nm2": args.EI}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.elastica_markdown(rows))
+    worst = rows[-1]
+    print("")
+    print(textwrap.fill(
+        "At P L^2 / EI = %.1f the linear answer is %+.0f%% out - %.1f mm against %.1f - and the tip "
+        "has swung to %.0f degrees, so the bracket has changed its own geometry and the element model "
+        "has nothing to say about it. The first row is the control: at a load small enough to be "
+        "linear the elastica returns the closed form, which is the only reason to trust the rows "
+        "between them." % (worst["beta"], worst["over_pct"], 1000.0 * worst["dy_m"],
+                           1000.0 * worst["linear_m"], worst["tip_deg"]), width=92))
+    return rows
+
+
 def cmd_rotary(args):
     """Rotary inertia, mode by mode, against the two closed forms for a simply supported beam."""
     rows = beam.rotary_sweep(args.length, args.width, args.density, args.modulus,
@@ -617,6 +640,14 @@ def build_parser():
     ra.add_argument("--json", action="store_true")
     ra.set_defaults(func=cmd_rayleigh)
 
+    el = sub.add_parser("elastica", help="a cantilever past small deflection, solved without the assumption")
+    el.add_argument("--length", type=float, default=0.25)
+    el.add_argument("--EI", type=float, default=70.0, help="bending stiffness, N m2")
+    el.add_argument("--loads", type=float, nargs="+", default=[0.0, 0.1, 0.5, 1.0, 2.0, 4.0, 8.0],
+                    help="the dimensionless P L^2 / EI to sweep")
+    el.add_argument("--out", default="results")
+    el.add_argument("--json", action="store_true")
+    el.set_defaults(func=cmd_elastica)
     ro = sub.add_parser("rotary", help="rotary inertia, against the Timoshenko closed forms")
     ro.add_argument("--length", type=float, default=0.25)
     ro.add_argument("--width", type=float, default=0.030)
