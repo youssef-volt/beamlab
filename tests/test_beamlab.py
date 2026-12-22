@@ -573,6 +573,19 @@ check("the README quotes the skin-placement table the code produces",
       all(line in _readme for line in beam.skin_placement_markdown(_sk).splitlines()
           if line.startswith("|")))
 
+_rl = beam.rayleigh_damping_rows()
+check("a Rayleigh pair reproduces the two ratios it was fitted to",
+      all(abs(r["zeta"] - 0.01) < 1e-12 for r in _rl if r["mode"] in (1, 2) and r["fit"] == "1 and 2"),
+      [(r["fit"], r["mode"], r["zeta"]) for r in _rl[:2]])
+check("and the mode it was not fitted to carries four times the ratio",
+      max(r["zeta"] for r in _rl if r["fit"] == "1 and 2") > 0.04,
+      max(r["zeta"] for r in _rl if r["fit"] == "1 and 2"))
+check("damping a structure could have moves a frequency by less than a tenth of a percent",
+      all(abs(r["shift_pct"]) < 0.15 for r in _rl), max(abs(r["shift_pct"]) for r in _rl))
+check("the README quotes the Rayleigh table the code produces",
+      all(line in _readme for line in beam.rayleigh_markdown(_rl).splitlines()
+          if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

@@ -333,6 +333,23 @@ def cmd_shear(args):
     return rows
 
 
+def cmd_rayleigh(args):
+    """Rayleigh damping fitted at two modes, and what it gives at the others."""
+    rows = beam.rayleigh_damping_rows(length_m=args.length, EI=args.ei,
+                                      mass_per_m=args.mass, n_elements=args.elements,
+                                      n_modes=args.modes)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "rayleigh.json"), "w") as fh:
+            json.dump({"rows": rows, "length_m": args.length, "EI": args.ei,
+                       "mass_per_m": args.mass, "elements": args.elements}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.rayleigh_markdown(rows))
+    return rows
+
+
 def cmd_rotary(args):
     """Rotary inertia, mode by mode, against the two closed forms for a simply supported beam."""
     rows = beam.rotary_sweep(args.length, args.width, args.density, args.modulus,
@@ -547,6 +564,16 @@ def build_parser():
     u.add_argument("--out", default="results")
     u.add_argument("--json", action="store_true")
     u.set_defaults(func=cmd_udl)
+
+    ra = sub.add_parser("rayleigh", help="damping the frequency problem does not have")
+    ra.add_argument("--length", type=float, default=0.25)
+    ra.add_argument("--ei", type=float, default=298.08)
+    ra.add_argument("--mass", type=float, default=0.972)
+    ra.add_argument("--elements", type=int, default=32)
+    ra.add_argument("--modes", type=int, default=4)
+    ra.add_argument("--out", default="results")
+    ra.add_argument("--json", action="store_true")
+    ra.set_defaults(func=cmd_rayleigh)
 
     ro = sub.add_parser("rotary", help="rotary inertia, against the Timoshenko closed forms")
     ro.add_argument("--length", type=float, default=0.25)

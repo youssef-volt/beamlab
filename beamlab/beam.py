@@ -765,6 +765,63 @@ def payload_snap_markdown(rows) -> str:
     return "\n".join(out)
 
 
+def rayleigh_fit(f1_hz: float, f2_hz: float, z1: float, z2: float) -> tuple[float, float]:
+    """The Rayleigh pair (alpha, beta) that gives damping ratio z at two frequencies.
+
+    Rayleigh damping is ``C = alpha M + beta K``, which is the smallest model that damps both a low
+    and a high mode; the ratio it implies at any frequency is ``z = alpha / (2 w) + beta w / 2``.
+    Two conditions fix the two constants, and that is exactly why the result is not uniform in
+    between or outside them: a pair fitted at two modes is a line in ``1/w`` and ``w``, not a
+    constant.
+    """
+    if not (f1_hz > 0.0 and f2_hz > 0.0) or f1_hz == f2_hz:
+        raise ValueError("two distinct positive frequencies")
+    w1, w2 = 2.0 * np.pi * f1_hz, 2.0 * np.pi * f2_hz
+    a = np.array([[1.0 / (2.0 * w1), w1 / 2.0], [1.0 / (2.0 * w2), w2 / 2.0]])
+    alpha, beta = np.linalg.solve(a, np.array([z1, z2], dtype=float))
+    return float(alpha), float(beta)
+
+
+def rayleigh_damping_rows(length_m: float = 0.25, EI: float = 298.08, mass_per_m: float = 0.972,
+                          n_elements: int = 32, n_modes: int = 4,
+                          fits=((1, 2), (1, 4)), zeta: float = 0.01) -> list[dict]:
+    """What a Rayleigh pair fitted at two modes gives at the others, and what damping does to the
+    frequency.
+
+    The Limits say the frequency problem is undamped. That is a choice with a price, and the price
+    is worth printing: a pair fitted to ``zeta`` at two modes is a straight line in the two Rayleigh
+    terms, so the ratio at a mode between them is lower than the fit and the ratio above them is
+    higher. The damped frequency is ``f sqrt(1 - z^2)``, which is why the second column is so flat -
+    a percent of critical damping moves a frequency by a twentieth of a percent, and the undamped
+    eigenproblem is not the approximation that matters here.
+    """
+    fs = frequencies(n_elements, length_m, EI, mass_per_m, n_modes=n_modes)
+    fs = [float(f) for f in fs]
+    rows = []
+    for m1, m2 in fits:
+        alpha, beta = rayleigh_fit(fs[m1 - 1], fs[m2 - 1], zeta, zeta)
+        for i, f in enumerate(fs, start=1):
+            w = 2.0 * np.pi * f
+            z = alpha / (2.0 * w) + beta * w / 2.0
+            fd = f * np.sqrt(max(0.0, 1.0 - z * z))
+            rows.append({"fit": "%d and %d" % (m1, m2), "mode": i, "f_hz": f, "zeta": z,
+                         "f_damped_hz": fd, "shift_pct": 100.0 * (fd / f - 1.0),
+                         "alpha": alpha, "beta": beta})
+    return rows
+
+
+def rayleigh_markdown(rows) -> str:
+    out = ["<!-- rayleigh:start -->",
+           "| fitted at | mode | undamped | damping ratio | damped | shift |",
+           "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| modes %s | %d | %.2f Hz | %.2f%% | %.2f Hz | %+.4f%% |"
+                   % (r["fit"], r["mode"], r["f_hz"], 100.0 * r["zeta"], r["f_damped_hz"],
+                      r["shift_pct"]))
+    out.append("<!-- rayleigh:end -->")
+    return "\n".join(out)
+
+
 def first_mode_shape(n_elements: int, length_m: float, EI: float, mass_per_m: float,
                      support: str = "cantilever"):
     """Nodal deflections of the first mode, normalised to a unit tip, and the nodal x."""

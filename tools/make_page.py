@@ -22,6 +22,7 @@ SECTIONS = [
     ("rootspring", "What a bolted root costs the first mode"),
     ("shear", "What shear deformation costs"),
     ("rotary", "Rotary inertia, mode by mode"),
+    ("rayleigh", "Damping, which the frequency problem does not have"),
     ("bolt", "The joint the payload hangs on"),
     ("taper", "A tapered bracket"),
 ]

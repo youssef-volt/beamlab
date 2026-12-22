@@ -774,7 +774,10 @@ station is a small part of an element away from the node.
   1.33 to 1.66 times the bending stiffness at the same mass. Aluminium, steel and titanium are the three materials carried; anything else is a dict
   with `E_pa` and `density_kg_m3`.
 - **Linear, static, undamped.** Small deflection, no plasticity, no damping in the frequency
-  problem. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
+  problem - and the section above prices what that leaves out rather than leaving it as an
+  absence: a Rayleigh pair fitted to 1% at modes 1 and 2 gives mode 3 2.46% and mode 4 4.76%,
+  while the damped frequency moves by 0.005% at 1% and 0.11% at the worst ratio here. So the
+  damping is a per-mode statement this model cannot make, and the frequencies are safe. Buckling is priced rather than modelled: `axial_load_n` adds the geometric stiffness, and the
   section above shows the element model reaching Euler's load to five figures - 11767.7 N for this
   bracket as a cantilever - but past that load the linear assumption has already failed, so there is
   nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely, and so is one
@@ -912,7 +915,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 124 checks
+python3 tests/test_beamlab.py     # 128 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
@@ -935,3 +938,43 @@ tools/make_figures.py   rebuilds every figure from the committed result files
 results/                the two result files and the two figures
 docs/hero.svg           the diagram at the top
 ```
+
+## Damping, which the frequency problem does not have
+
+The Limits say the frequency problem is undamped, and that is a choice with a price worth printing.
+Rayleigh damping is the smallest model that damps both a low and a high mode - `C = alpha M + beta K`,
+giving a ratio `z = alpha / (2 w) + beta w / 2` - and two conditions fix its two constants. Two
+conditions, two constants: a pair fitted at two modes is a line in `1/w` and `w`, not a constant, so
+the mode you did not fit is the one that pays.
+
+```bash
+python3 -m beamlab rayleigh
+```
+```
+<!-- rayleigh:start -->
+| fitted at | mode | undamped | damping ratio | damped | shift |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| modes 1 and 2 | 1 | 156.79 Hz | 1.00% | 156.78 Hz | -0.0050% |
+| modes 1 and 2 | 2 | 982.60 Hz | 1.00% | 982.55 Hz | -0.0050% |
+| modes 1 and 2 | 3 | 2751.31 Hz | 2.46% | 2750.48 Hz | -0.0304% |
+| modes 1 and 2 | 4 | 5391.51 Hz | 4.76% | 5385.41 Hz | -0.1132% |
+| modes 1 and 4 | 1 | 156.79 Hz | 1.00% | 156.78 Hz | -0.0050% |
+| modes 1 and 4 | 2 | 982.60 Hz | 0.33% | 982.59 Hz | -0.0006% |
+| modes 1 and 4 | 3 | 2751.31 Hz | 0.55% | 2751.27 Hz | -0.0015% |
+| modes 1 and 4 | 4 | 5391.51 Hz | 1.00% | 5391.24 Hz | -0.0050% |
+<!-- rayleigh:end -->
+```
+
+Fit 1% of critical at modes 1 and 2 and mode 3 comes back at 2.46% and mode 4 at 4.76% - a factor of
+five on the number a fatigue or settling estimate would be using. Fit at modes 1 and 4 instead and the
+middle modes sit *below* the fit, at 0.33% and 0.55%, which is the same line seen from the other side.
+Neither is wrong: a Rayleigh pair is a two-point interpolation and there is no pair that gives a
+constant ratio across four modes. What the table says is that "1% damping" is a statement about a
+mode, not about a structure, and the mode has to be named.
+
+The second thing it says is how little damping costs the frequency. A percent of critical damping
+moves a mode by 0.005%, and the worst ratio in the table, 4.76%, moves mode 4 by 0.11%. So the
+undamped eigenproblem is the cheap assumption of the two: the damping is what the tables cannot say,
+and the frequencies the tables do report are safe to a hundredth of a percent at any damping a
+structure would actually have.
+
