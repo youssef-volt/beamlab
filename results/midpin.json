@@ -1,0 +1,57 @@
+{
+  "rows": [
+    {
+      "n_elements": 4,
+      "pin_node": 2,
+      "pin_x_m": 0.125,
+      "on_mid": true,
+      "control_hz": 1767.4367421661195,
+      "control_exact_hz": 1760.4882764144595,
+      "control_error_pct": 0.39468969176050306,
+      "clamped_hz": 440.2295358015969
+    },
+    {
+      "n_elements": 5,
+      "pin_node": 2,
+      "pin_x_m": 0.1,
+      "on_mid": false,
+      "control_hz": 1492.9379752990292,
+      "control_exact_hz": 1760.4882764144595,
+      "control_error_pct": -15.197505413688017,
+      "clamped_hz": 336.31665703810904
+    },
+    {
+      "n_elements": 8,
+      "pin_node": 4,
+      "pin_x_m": 0.125,
+      "on_mid": true,
+      "control_hz": 1760.945408757704,
+      "control_exact_hz": 1760.4882764144595,
+      "control_error_pct": 0.025966224789378788,
+      "clamped_hz": 440.129200092511
+    },
+    {
+      "n_elements": 16,
+      "pin_node": 8,
+      "pin_x_m": 0.125,
+      "on_mid": true,
+      "control_hz": 1760.5172232464868,
+      "control_exact_hz": 1760.4882764144595,
+      "control_error_pct": 0.0016442502012120332,
+      "clamped_hz": 440.1225212344473
+    },
+    {
+      "n_elements": 32,
+      "pin_node": 16,
+      "pin_x_m": 0.125,
+      "on_mid": true,
+      "control_hz": 1760.4900915630103,
+      "control_exact_hz": 1760.4882764144595,
+      "control_error_pct": 0.00010310483603452844,
+      "clamped_hz": 440.12209739776495
+    }
+  ],
+  "length_m": 0.25,
+  "EI": 298.08,
+  "mass_per_m": 0.972
+}

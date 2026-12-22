@@ -489,7 +489,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
                 rotary_per_m: float = 0.0, shear_ga_n: float = 0.0,
                 timoshenko_mass: bool = False, tip_offset_m: float = 0.0,
-                bolt_spring_nm_per_rad: float = 0.0):
+                bolt_spring_nm_per_rad: float = 0.0, pin_nodes=()):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -513,6 +513,14 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
         fixed = [0] if support == "cantilever" else fixed_dofs(n_elements, support)
     else:
         fixed = fixed_dofs(n_elements, support)
+    # an extra support that pins deflection at a node and leaves the slope free: the Limits say a
+    # support in the middle of the span makes the answer approximate everywhere, and this is how it
+    # is represented at all - the mesh has to put a node under it
+    for i in pin_nodes:
+        if not 0 <= i <= n_elements:
+            raise ValueError("a pin has to sit on a node of this mesh")
+        if 2 * i not in fixed:
+            fixed = list(fixed) + [2 * i]
     free = [d for d in range(K.shape[0]) if d not in fixed]
     Kf = K[np.ix_(free, free)]
     Mf = M[np.ix_(free, free)]
@@ -522,6 +530,55 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     A = 0.5 * (A + A.T)
     w2 = np.linalg.eigvalsh(A)[:n_modes]
     return [float(math.sqrt(max(w, 0.0)) / (2.0 * math.pi)) for w in w2]
+
+
+MIDPIN_START = "<!-- midpin:start -->"
+MIDPIN_END = "<!-- midpin:end -->"
+
+
+def mid_pin_rows(length_m: float = 0.25, EI: float = 298.08, mass_per_m: float = 0.972,
+                 elements=(4, 8, 16, 32)):
+    """A support in the middle of the span, which the mesh has to be able to hold.
+
+    The Limits say a support in the middle makes the answer approximate everywhere. It is worse than
+    that: a pin is a node, so a mesh that has no node at the support cannot represent it at all, and
+    the nearest node is where the pin ends up. Two things are measured here. The first is a control
+    that the pin is really a pin: a simply supported beam with an extra pin at mid-span has its modes
+    exactly four times the simply supported ones, because every mode of that beam is a half-wave or a
+    whole wave of the span between two supports, so the exact answer is known and the model has to
+    land on it. The second is the case the Limits name - a clamped root with a pin at mid-span, which
+    has no closed form here - reported against mesh refinement, and with the pin snapped to the
+    nearest node for the element counts that cannot hold one at the middle.
+    """
+    ss_exact = exact_frequencies(length_m, EI, mass_per_m, "simply_supported", 1)[0]
+    rows = []
+    for n in elements:
+        mid = n // 2
+        # the control: simply supported, plus a pin at mid-span, exact at four times the SS series
+        f_ctrl = frequencies(n, length_m, EI, mass_per_m, 1, "simply_supported",
+                             pin_nodes=(mid,))[0]
+        # the Limits' case: clamped root, pin at mid-span
+        f_clamped = frequencies(n, length_m, EI, mass_per_m, 1, "cantilever", pin_nodes=(mid,))[0]
+        rows.append({"n_elements": n, "pin_node": mid, "pin_x_m": length_m * mid / n,
+                     "on_mid": 2 * mid == n, "control_hz": f_ctrl,
+                     "control_exact_hz": 4.0 * ss_exact,
+                     "control_error_pct": 100.0 * (f_ctrl - 4.0 * ss_exact) / (4.0 * ss_exact),
+                     "clamped_hz": f_clamped})
+    return rows
+
+
+def mid_pin_markdown(rows):
+    out = [MIDPIN_START,
+           "| elements | pin node | pin at | at mid-span | pinned-pinned control | exact, 4x the "
+           "SS series | control error | clamped root, pinned mid-span |",
+           "| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d | %d | %.1f mm | %s | %.2f Hz | %.2f Hz | %+.3f%% | %.2f Hz |" % (
+            r["n_elements"], r["pin_node"], 1000.0 * r["pin_x_m"],
+            "yes" if r["on_mid"] else "no", r["control_hz"], r["control_exact_hz"],
+            r["control_error_pct"], r["clamped_hz"]))
+    out.append(MIDPIN_END)
+    return "\n".join(out)
 
 
 #: the exact roots for the two supports this package offers, so a test can compare against them

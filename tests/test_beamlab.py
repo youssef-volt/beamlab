@@ -586,6 +586,26 @@ check("the README quotes the Rayleigh table the code produces",
       all(line in _readme for line in beam.rayleigh_markdown(_rl).splitlines()
           if line.startswith("|")))
 
+_mp = beam.mid_pin_rows(elements=(4, 5, 8, 16, 32))
+_on = [r for r in _mp if r["on_mid"]]
+check("a pin at mid-span is a pin: the pinned-pinned control is four times the simply supported series",
+      all(abs(r["control_error_pct"]) < 0.5 for r in _on),
+      [(r["n_elements"], r["control_error_pct"]) for r in _on])
+check("and it converges onto that exact series rather than near it",
+      abs(_on[-1]["control_error_pct"]) < 0.001, _on[-1]["control_error_pct"])
+check("a clamped root with a pin at mid-span converges from eight elements up",
+      abs(_mp[2]["clamped_hz"] - _mp[-1]["clamped_hz"]) / _mp[-1]["clamped_hz"] < 1e-3,
+      (_mp[2]["clamped_hz"], _mp[-1]["clamped_hz"]))
+check("and the support raises the first mode well above the cantilever's",
+      _mp[-1]["clamped_hz"] > 2.0 * beam.frequencies(32, 0.25, 298.08, 0.972, 1)[0],
+      (_mp[-1]["clamped_hz"], beam.frequencies(32, 0.25, 298.08, 0.972, 1)[0]))
+check("a mesh with no node at the middle answers a different structure, not a coarse one",
+      _mp[1]["on_mid"] is False and _mp[1]["clamped_hz"] < 0.8 * _mp[-1]["clamped_hz"],
+      (_mp[1]["pin_x_m"], _mp[1]["clamped_hz"]))
+check("the README quotes the mid-pin table the code produces",
+      all(line in _readme for line in beam.mid_pin_markdown(_mp).splitlines()
+          if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

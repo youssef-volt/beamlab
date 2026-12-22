@@ -333,6 +333,18 @@ def cmd_shear(args):
     return rows
 
 
+def cmd_midpin(args):
+    """A support in the middle of the span, and the mesh that has to hold it."""
+    rows = beam.mid_pin_rows(length_m=args.length, EI=args.ei, mass_per_m=args.mass,
+                             elements=tuple(args.elements))
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "midpin.json"), "w") as fh:
+            json.dump({"rows": rows, "length_m": args.length, "EI": args.ei,
+                       "mass_per_m": args.mass}, fh, indent=2)
+    print(beam.mid_pin_markdown(rows))
+
+
 def cmd_rayleigh(args):
     """Rayleigh damping fitted at two modes, and what it gives at the others."""
     rows = beam.rayleigh_damping_rows(length_m=args.length, EI=args.ei,
@@ -564,6 +576,14 @@ def build_parser():
     u.add_argument("--out", default="results")
     u.add_argument("--json", action="store_true")
     u.set_defaults(func=cmd_udl)
+
+    mp = sub.add_parser("midpin", help="a support in the middle of the span, which needs a node")
+    mp.add_argument("--length", type=float, default=0.25)
+    mp.add_argument("--ei", type=float, default=298.08)
+    mp.add_argument("--mass", type=float, default=0.972)
+    mp.add_argument("--elements", type=int, nargs="+", default=[4, 5, 8, 16, 32])
+    mp.add_argument("--out", default="results")
+    mp.set_defaults(func=cmd_midpin)
 
     ra = sub.add_parser("rayleigh", help="damping the frequency problem does not have")
     ra.add_argument("--length", type=float, default=0.25)

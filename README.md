@@ -735,6 +735,44 @@ the node where the thing is. A load or a payload between two nodes is not wrong,
 its own element only, and the error is a fraction of a percent once the mesh is fine enough that the
 station is a small part of an element away from the node.
 
+## A support in the middle, which the mesh has to be able to hold
+
+The Limits say a support in the middle makes the answer approximate everywhere. It is worse than
+that: a pin is a node, so a mesh with no node under the support cannot represent it at all, and the
+pin lands on the nearest node and the model answers a different structure. `frequencies(...,
+pin_nodes=(i,))` pins deflection at node `i` and leaves the slope free.
+
+```bash
+python3 -m beamlab midpin --elements 4 5 8 16 32
+```
+
+<!-- midpin:start -->
+| elements | pin node | pin at | at mid-span | pinned-pinned control | exact, 4x the SS series | control error | clamped root, pinned mid-span |
+| ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | 2 | 125.0 mm | yes | 1767.44 Hz | 1760.49 Hz | +0.395% | 440.23 Hz |
+| 5 | 2 | 100.0 mm | no | 1492.94 Hz | 1760.49 Hz | -15.198% | 336.32 Hz |
+| 8 | 4 | 125.0 mm | yes | 1760.95 Hz | 1760.49 Hz | +0.026% | 440.13 Hz |
+| 16 | 8 | 125.0 mm | yes | 1760.52 Hz | 1760.49 Hz | +0.002% | 440.12 Hz |
+| 32 | 16 | 125.0 mm | yes | 1760.49 Hz | 1760.49 Hz | +0.000% | 440.12 Hz |
+<!-- midpin:end -->
+
+Two things are measured. The control says the pin is a pin: a simply supported beam with an extra pin
+at mid-span has every mode exactly four times the simply supported series, because each span between
+two supports is a half-wave of the same beam, and the model lands on it - 0.395% high at four
+elements, 0.026% at eight and 0.000% at thirty-two, which is 1760.49 Hz against 1760.49. The case the
+Limits name has no closed form here: a clamped root with a pin at mid-span converges to 440.12 Hz from
+eight elements up, against 156.79 Hz for the cantilever it came from, so the support nearly triples
+the first mode. That mode is not a half-span mode - the second frequency is 2750.23 Hz, which is the
+pinned-free half span - it is a flap about the pin, the outer half rotating almost rigidly while the
+clamped inner half does the bending. Its value lands within 0.01% of the simply supported series'
+first frequency, which is a coincidence of this bracket and not a mechanism: the mode shape says so,
+the inner half's largest displacement being a tenth of the outer's.
+
+The five-element row is the point. That mesh has no node at 125 mm, so the pin sits at 100 mm and the
+first mode comes out 336.32 Hz against 440.12, 24% low. It is not a mesh error that shrinks with
+refinement - it is a different structure, and no element count that has no node at the support will
+recover the one that was asked for.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -816,7 +854,11 @@ station is a small part of an element away from the node.
   load gives exact nodal deflections at any element count, and the section above measures it. What is
   approximate for that case is the deflection between nodes - 5.9% at one element, 0.28% at four - and
   a taper, a support in the middle or a load that is not polynomial within an element make the answer
-  approximate everywhere. The frequencies are approximate in every case.
+  approximate everywhere. The section above measures the support: a pin at mid-span needs a
+  node there, the pinned-pinned control lands on four times the simply supported series to 0.000% at
+  thirty-two elements, a clamped root with a pin at mid-span converges to 440.12 Hz against the
+  cantilever's 156.79, and a five-element mesh, which has no node at the middle, puts the pin at
+  100 mm and comes out 24% low - a different structure rather than a coarse mesh. The frequencies are approximate in every case.
 
 ## Bonded through the thickness, which is not the same beam as welded end to end
 
@@ -890,7 +932,10 @@ python3 -m beamlab verify --json
 # 2. the bracket trade, fixed width and equal mass
 python3 -m beamlab bracket --json
 
-# 3. a mass on the free end, against the transcendental equation
+# 3. a support in the middle of the span, which needs a node there
+python3 -m beamlab midpin --elements 4 5 8 16 32
+
+# 3b. a mass on the free end, against the transcendental equation
 python3 -m beamlab tipmass --json
 
 # 3b. rotary inertia, mode by mode, against the Timoshenko closed forms
@@ -915,7 +960,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 128 checks
+python3 tests/test_beamlab.py     # 134 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
