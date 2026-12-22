@@ -811,14 +811,12 @@ def rayleigh_damping_rows(length_m: float = 0.25, EI: float = 298.08, mass_per_m
 
 
 def rayleigh_markdown(rows) -> str:
-    out = ["<!-- rayleigh:start -->",
-           "| fitted at | mode | undamped | damping ratio | damped | shift |",
+    out = ["| fitted at | mode | undamped | damping ratio | damped | shift |",
            "| --- | ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         out.append("| modes %s | %d | %.2f Hz | %.2f%% | %.2f Hz | %+.4f%% |"
                    % (r["fit"], r["mode"], r["f_hz"], 100.0 * r["zeta"], r["f_damped_hz"],
                       r["shift_pct"]))
-    out.append("<!-- rayleigh:end -->")
     return "\n".join(out)
 
 
