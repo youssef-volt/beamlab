@@ -1,0 +1,56 @@
+{
+ "rows": [
+  {
+   "support": "cantilever",
+   "first_hinge_u": 2.0,
+   "collapse_u": 2.0,
+   "first_hinge_is_mechanism": true,
+   "reserve_over_first_yield": 1.5,
+   "package_reserve": 1.5,
+   "package_error_pct": 0.0,
+   "plastic_moment_nm": 331.20000000000005,
+   "collapse_load_n_per_m": 10598.400000000001,
+   "first_hinge_load_n_per_m": 10598.400000000001
+  },
+  {
+   "support": "simply_supported",
+   "first_hinge_u": 8.0,
+   "collapse_u": 8.0,
+   "first_hinge_is_mechanism": true,
+   "reserve_over_first_yield": 1.5,
+   "package_reserve": 1.5,
+   "package_error_pct": 0.0,
+   "plastic_moment_nm": 331.20000000000005,
+   "collapse_load_n_per_m": 42393.600000000006,
+   "first_hinge_load_n_per_m": 42393.600000000006
+  },
+  {
+   "support": "propped",
+   "first_hinge_u": 8.0,
+   "collapse_u": 11.65685424949238,
+   "first_hinge_is_mechanism": false,
+   "reserve_over_first_yield": 2.185660171779821,
+   "package_reserve": 1.5,
+   "package_error_pct": -31.37084989847603,
+   "plastic_moment_nm": 331.20000000000005,
+   "collapse_load_n_per_m": 61772.002038910025,
+   "first_hinge_load_n_per_m": 42393.600000000006
+  },
+  {
+   "support": "fixed_fixed",
+   "first_hinge_u": 12.0,
+   "collapse_u": 16.0,
+   "first_hinge_is_mechanism": false,
+   "reserve_over_first_yield": 2.0,
+   "package_reserve": 1.5,
+   "package_error_pct": -25.0,
+   "plastic_moment_nm": 331.20000000000005,
+   "collapse_load_n_per_m": 84787.20000000001,
+   "first_hinge_load_n_per_m": 63590.40000000001
+  }
+ ],
+ "width_m": 0.012,
+ "depth_m": 0.02,
+ "length_m": 0.25,
+ "material": "aluminium"
+}

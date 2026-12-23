@@ -1016,9 +1016,47 @@ the span, which is where the elastica section above measures the linear model to
 few percent - so 30% is a lower bound on the error rather than the error. There is no strain
 hardening, so the table stops at the collapse load: at that load the plastic zone has grown to where
 the curvature is unbounded, the deflection is not determined by equilibrium, and that is the
-mechanism rather than a number. The mechanism is what the Limits still leave out, and so is the
-hardening that would carry the section past it.
+mechanism rather than a number. The mechanism is what the section below prices,
+and so is the hardening that would carry the section past it.
 
+
+## Where the reserve is the shape factor, and where it is the mechanism
+
+The post-hinge section ends by naming what the Limits still leave out: the mechanism, and the
+hardening that would carry the section past it. The hardening needs a measured curve. The mechanism
+does not, and it is a different question from the one the shape factor answers. The shape factor is a
+statement about a *section* - how much more moment it carries after its extreme fibre yields - while
+the collapse load is a statement about a *structure*: where the hinges are, and whether the first one
+leaves it standing.
+
+```bash
+python3 -m beamlab mechanism
+```
+```
+<!-- mechanism:start -->
+| support | the load at the first hinge, of Mp/L^2 | the load at collapse | the first hinge is the mechanism | the reserve over first yield | what the shape factor alone gives | its error |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| cantilever | 2.00 | 2.00 | yes | 1.500x | 1.500x | +0.0% |
+| simply supported | 8.00 | 8.00 | yes | 1.500x | 1.500x | +0.0% |
+| propped | 8.00 | 11.66 | no | 2.186x | 1.500x | -31.4% |
+| fixed fixed | 12.00 | 16.00 | no | 2.000x | 1.500x | -25.0% |
+
+The two determinate supports are the control: the first hinge is the mechanism, the reserve
+over first yield is the shape factor exactly - 1.500 on both - and the package's own
+`plastic_collapse_load_n` is the right answer there. The indeterminate ones are where it is
+not: a propped cantilever carries 1.46 times the first-hinge load before the second hinge
+opens, so its reserve is 2.186x rather than 1.500x, and a beam fixed at both ends gets
+2.00x. So the shape factor is a statement about a section and the collapse load is a
+statement about a structure, and for anything but a determinate support the package's number
+is the first hinge with the section's reserve bolted on - -31% and -25% against the
+mechanism the beam actually has.
+
+The strain hardening the Limits also name is still outside this: a rigid-perfectly-plastic
+mechanism is a load, and a real section carries past it by however much its hardening curve
+says. What is closed here is the other half - the mechanism, which needs no material data at
+all.
+<!-- mechanism:end -->
+```
 
 ## Limits
 
@@ -1077,9 +1115,14 @@ hardening that would carry the section past it.
   field is determinate, so the plastic zone and its exact curvature give the tip without a hinge
   length or a hardening slope, and the elastic model is 1% low at 0.8 of the collapse load, 7% at
   0.9, 30% at 0.99 and 43% at 0.999 - a function of that fraction alone, since the section, the
-  length and the modulus cancel out of the ratio. What is still outside the model is the mechanism
-  and the strain hardening that would carry the section past it, and the table is small-deflection,
-  so its 30% is a lower bound rather than the error. One whose deflection is large
+  length and the modulus cancel out of the ratio. The mechanism is in now
+  (`mechanism_rows`, the section below): the shape factor gives the collapse load only where the
+  first hinge is the mechanism, which is the cantilever and the simply supported beam, and for a
+  propped or a fixed-ended beam the collapse load is 2.19 or 2.00 times first yield rather than
+  1.50 - so `plastic_collapse_load_n` understates those by 31% and 25%, which is the safe side and
+  still not the collapse load. What is still outside the model is the strain hardening that would
+  carry the section past the mechanism, and the table is small-deflection, so its 30% is a lower
+  bound rather than the error. One whose deflection is large
   enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
   solves it without the small-deflection assumption (the section above), and the linear answer is
   optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
@@ -1225,6 +1268,9 @@ python3 -m beamlab pointload
 # 3g. where the Timoshenko element's residual stops falling as the mesh refines
 python3 -m beamlab mesh-timo
 
+# 3h. where the plastic reserve is the shape factor and where the mechanism decides it
+python3 -m beamlab mechanism
+
 # 4. rebuild every figure in this README from the committed result files
 python3 tools/make_figures.py
 
@@ -1232,7 +1278,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 164 checks
+python3 tests/test_beamlab.py     # 170 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

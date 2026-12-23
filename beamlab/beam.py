@@ -1900,6 +1900,115 @@ def plastic_collapse_load_n(section, length_m: float, yield_pa: float, support: 
     return shape_factor * yield_load_n(section, length_m, yield_pa, support)
 
 
+
+#: the support cases the mechanism table covers, and whether the first hinge is the mechanism
+MECHANISM_CASES = ("cantilever", "simply_supported", "propped", "fixed_fixed")
+
+
+def _propped_collapse_multiplier() -> float:
+    """The collapse multiplier of a propped cantilever under a uniform load, from statics.
+
+    A propped cantilever yields at the fixed end first, at ``w L^2 / 8 = Mp``, and that hinge does not
+    make a mechanism: the beam is still held by the prop and the hinge, so it carries more until a
+    second hinge opens where the sagging moment is largest. At collapse the hogging moment at the
+    fixed end is ``-Mp`` and the sagging one is ``+Mp`` at some distance ``a`` from the prop, and the
+    two conditions are statics:
+
+        R_B = w L / 2 - Mp / L          (moments about the fixed end)
+        a   = R_B / w                   (the sagging moment peaks where the shear is zero)
+        R_B a - w a^2 / 2 = Mp          (the sagging peak is the plastic moment)
+
+    which reduce to ``R_B = sqrt(2 w Mp)`` and so to ``u^2 - 12 u + 4 = 0`` in ``u = w L^2 / Mp``.
+    It is solved here rather than typed, and the root taken is the larger one.
+    """
+    lo, hi = 1.0, 40.0
+    f = lambda u: u / 2.0 - 1.0 - (2.0 * u) ** 0.5
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if f(mid) < 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def mechanism_rows(section=None, length_m: float = 0.25, yield_pa: float = 2.70e8,
+                   shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> list:
+    """Where the plastic reserve is the shape factor and where it is not, which the Limits leave open.
+
+    The Limits say what is outside the collapse model is the mechanism and the strain hardening. The
+    strain hardening needs a measured curve; the mechanism does not. The shape factor answers the
+    question "how much more load does the section carry after its extreme fibre yields" - it is a
+    statement about a *section*, and the collapse load of a *structure* is a statement about where
+    the hinges are. For a cantilever and for a simply supported beam the first hinge is the
+    mechanism, so the two coincide and the package's ``plastic_collapse_load_n`` is exact. For a
+    propped or a fixed-ended beam the first hinge leaves the structure determinate and still
+    standing, and the collapse load is higher than the shape factor says.
+
+    The multipliers here are for a uniform load and are exact rigid-plastic statics; ``Mp`` is the
+    plastic moment of the section, so ``u = w L^2 / Mp`` has no material in it beyond that.
+    """
+    from . import section as section_module
+    if section is None:
+        section = section_module.rectangle(0.012, 0.020)
+    #: the plastic modulus of a section whose shape factor is the one supplied, from the elastic one
+    mp_nm = shape_factor * float(section["section_modulus_m3"]) * yield_pa
+    first_hinge = {"cantilever": 2.0, "simply_supported": 8.0, "propped": 8.0, "fixed_fixed": 12.0}
+    collapse = {"cantilever": 2.0, "simply_supported": 8.0,
+                "propped": _propped_collapse_multiplier(), "fixed_fixed": 16.0}
+    rows = []
+    for case in MECHANISM_CASES:
+        u1, uc = first_hinge[case], collapse[case]
+        reserve = (uc / u1) * shape_factor
+        package = shape_factor
+        rows.append({"support": case, "first_hinge_u": u1, "collapse_u": uc,
+                     "first_hinge_is_mechanism": abs(uc - u1) < 1e-12,
+                     "reserve_over_first_yield": reserve,
+                     "package_reserve": package,
+                     "package_error_pct": 100.0 * (package - reserve) / reserve,
+                     "plastic_moment_nm": mp_nm,
+                     "collapse_load_n_per_m": uc * mp_nm / length_m ** 2,
+                     "first_hinge_load_n_per_m": u1 * mp_nm / length_m ** 2})
+    return rows
+
+
+def mechanism_markdown(rows, length_m: float = 0.25) -> str:
+    import textwrap
+    out = ["| support | the load at the first hinge, of Mp/L^2 | the load at collapse "
+           "| the first hinge is the mechanism | the reserve over first yield | what the shape "
+           "factor alone gives | its error |",
+           "| --- | ---: | ---: | --- | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %s | %.2f | %.2f | %s | %.3fx | %.3fx | %+.1f%% |" % (
+            r["support"].replace("_", " "), r["first_hinge_u"], r["collapse_u"],
+            "yes" if r["first_hinge_is_mechanism"] else "no",
+            r["reserve_over_first_yield"], r["package_reserve"], r["package_error_pct"]))
+    out.append("")
+    det = [r for r in rows if r["first_hinge_is_mechanism"]]
+    ind = [r for r in rows if not r["first_hinge_is_mechanism"]]
+    out.append(textwrap.fill(
+        "The two determinate supports are the control: the first hinge is the mechanism, the reserve "
+        "over first yield is the shape factor exactly - %.3f on both - and the package's own "
+        "`plastic_collapse_load_n` is the right answer there. The indeterminate ones are where it is "
+        "not: a propped cantilever carries %.2f times the first-hinge load before the second hinge "
+        "opens, so its reserve is %.3fx rather than %.3fx, and a beam fixed at both ends gets %.2fx. "
+        "So the shape factor is a statement about a section and the collapse load is a statement "
+        "about a structure, and for anything but a determinate support the package's number is the "
+        "first hinge with the section's reserve bolted on - %+.0f%% and %+.0f%% against the mechanism "
+        "the beam actually has."
+        % (det[0]["reserve_over_first_yield"], ind[0]["collapse_u"] / ind[0]["first_hinge_u"],
+           ind[0]["reserve_over_first_yield"], det[0]["reserve_over_first_yield"],
+           ind[1]["reserve_over_first_yield"], ind[0]["package_error_pct"],
+           ind[1]["package_error_pct"]), width=92))
+    out.append("")
+    out.append(textwrap.fill(
+        "The strain hardening the Limits also name is still outside this: a rigid-perfectly-plastic "
+        "mechanism is a load, and a real section carries past it by however much its hardening "
+        "curve says. What is closed here is the other half - the mechanism, which needs no material "
+        "data at all.", width=92))
+    return "\n".join(out)
+
+
 def elastic_plastic_curvature_ratio(moment_ratio: float,
                                    shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> float:
     """Curvature at a moment, in units of the curvature at first yield, for a rectangular section.

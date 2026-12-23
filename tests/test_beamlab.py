@@ -754,6 +754,32 @@ check("the README quotes the post-hinge table, row for row",
       _ph_md.splitlines()[2:3])
 
 
+
+# --- the mechanism, which is a structure's question and not a section's -------------------------
+_mech = beam.mechanism_rows()
+check("where the first hinge is the mechanism, the reserve is the shape factor exactly",
+      all(abs(r["reserve_over_first_yield"] - beam.RECTANGLE_SHAPE_FACTOR) < 1e-12
+          for r in _mech if r["first_hinge_is_mechanism"]),
+      [r["reserve_over_first_yield"] for r in _mech])
+check("and the collapse load is the first-hinge load there, which is what the package already gives",
+      all(abs(r["collapse_load_n_per_m"] - r["first_hinge_load_n_per_m"]) < 1e-9
+          for r in _mech if r["first_hinge_is_mechanism"]))
+_propped = [r for r in _mech if r["support"] == "propped"][0]
+_u = _propped["collapse_u"]
+check("the propped multiplier solves u^2 - 12u + 4 = 0, which is the statics and not a typed number",
+      abs(_u ** 2 - 12.0 * _u + 4.0) < 1e-6, _u)
+check("an indeterminate support carries more than the shape factor before it becomes a mechanism",
+      _propped["reserve_over_first_yield"] > 2.0
+      and [r for r in _mech if r["support"] == "fixed_fixed"][0]["reserve_over_first_yield"] > 1.9,
+      [(r["support"], round(r["reserve_over_first_yield"], 3)) for r in _mech])
+check("the collapse load falls with the square of the span, as u Mp / L^2 has to",
+      abs(beam.mechanism_rows(length_m=0.5)[0]["collapse_load_n_per_m"] * 4.0
+          - beam.mechanism_rows(length_m=0.25)[0]["collapse_load_n_per_m"]) < 1e-9)
+check("the README quotes the mechanism table and the paragraph that reads it",
+      beam.mechanism_markdown(_mech) in open(os.path.join(os.path.dirname(os.path.dirname(
+          os.path.abspath(__file__))), "README.md")).read())
+
+
 total = ran[0] + 1  # the count check itself, computed where every other check has run
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

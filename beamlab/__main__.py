@@ -706,6 +706,15 @@ def build_parser():
     yd.add_argument("--json", action="store_true")
     yd.set_defaults(func=cmd_yield)
 
+    mech = sub.add_parser("mechanism", help="where the plastic reserve is the shape factor and where it is not")
+    mech.add_argument("--width", type=float, default=0.012)
+    mech.add_argument("--depth", type=float, default=0.020)
+    mech.add_argument("--length", type=float, default=0.25)
+    mech.add_argument("--material", default="aluminium")
+    mech.add_argument("--out", default="results")
+    mech.add_argument("--json", action="store_true")
+    mech.set_defaults(func=cmd_mechanism)
+
     ph = sub.add_parser("posthinge", help="past the hinge: the tip deflection, and where it stops")
     ph.add_argument("--width", type=float, default=0.030)
     ph.add_argument("--depth", type=float, default=0.012, help="depth, m")
@@ -774,6 +783,25 @@ def build_parser():
     bk.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     bk.set_defaults(func=cmd_buckling)
     return p
+
+
+def cmd_mechanism(args):
+    """Where the plastic reserve is the shape factor and where the mechanism decides it instead."""
+    from . import section as section_mod
+    material = section_mod.MATERIALS[args.material]
+    sec = section_mod.rectangle(args.width, args.depth, material["density_kg_m3"])
+    rows = beam.mechanism_rows(section=sec, length_m=args.length,
+                               yield_pa=material["yield_pa"])
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "mechanism.json"), "w") as fh:
+            json.dump({"rows": rows, "width_m": args.width, "depth_m": args.depth,
+                       "length_m": args.length, "material": args.material}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.mechanism_markdown(rows, length_m=args.length))
+    return rows
 
 
 def cmd_posthinge(args):
