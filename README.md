@@ -935,6 +935,48 @@ section above prices that range: at `P L^2 / EI` of 0.5, which is past every one
 linear answer is 2.8% out. So the model reaches yield while it is still linear, and the thing that
 ends it is the assumption this section adds, not the small-deflection one it already had.
 
+
+### Past first yield, which is the half the model can still answer
+
+First yield is not failure, and the Limits stop there. A rectangular section carries more after its
+extreme fibre yields, until the whole depth is at yield and the root becomes a hinge: the plastic
+section modulus is 1.5 times the elastic one, so the collapse load is 1.5 times the yield load, and
+the shape factor is a property of the shape rather than a supplied number. The limit-load answer is
+the hinge moment over the lever arm and nothing else - rigid-perfectly-plastic, no strain hardening,
+no mechanism but the one hinge.
+
+```bash
+python3 -c "from beamlab import beam; print(beam.collapse_markdown(beam.collapse_rows()))"
+```
+```
+| depth (mm) | material | first yield (N) | plastic collapse (N) | reserve | Euler / collapse | tip at collapse (mm) | P L^2 / EI there |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12 | aluminium | 794.9 | 1192.3 | 1.50 | 9.9 | 20.8 | 0.25 |
+| 12 | steel | 792.0 | 1188.0 | 1.50 | 28.7 | 7.2 | 0.09 |
+| 12 | titanium | 2390.4 | 3585.6 | 1.50 | 5.2 | 39.3 | 0.47 |
+| 20 | aluminium | 2208.0 | 3312.0 | 1.50 | 16.4 | 12.5 | 0.15 |
+| 20 | steel | 2200.0 | 3300.0 | 1.50 | 47.9 | 4.3 | 0.05 |
+| 20 | titanium | 6640.0 | 9960.0 | 1.50 | 8.7 | 23.6 | 0.28 |
+| 40 | aluminium | 8832.0 | 13248.0 | 1.50 | 32.9 | 6.2 | 0.08 |
+| 40 | steel | 8800.0 | 13200.0 | 1.50 | 95.7 | 2.1 | 0.03 |
+| 40 | titanium | 26560.0 | 39840.0 | 1.50 | 17.4 | 11.8 | 0.14 |
+| 60 | aluminium | 19872.0 | 29808.0 | 1.50 | 49.3 | 4.2 | 0.05 |
+| 60 | steel | 19800.0 | 29700.0 | 1.50 | 143.6 | 1.4 | 0.02 |
+| 60 | titanium | 59760.0 | 89640.0 | 1.50 | 26.2 | 7.9 | 0.09 |
+```
+
+The reserve is the same 1.50 in every row because it is the shape factor, and what changes across the
+table is what ends the bracket: Euler's load is 5.2 times the collapse load on the 12 mm titanium
+bracket and 143.6 times on the 60 mm steel one, so strength ends every bracket here and stability is
+never the answer - which is the yield table's conclusion, now with the number it was missing.
+
+The last two columns are the honest limit. At collapse the tip has moved 20.8 mm on the 12 mm
+aluminium bracket, where `P L^2 / EI` is 0.25 and the elastica section above says the linear answer is
+2.8% out at 0.5 - so that row is inside the range where the small-deflection model still tells the
+truth. The 12 mm titanium row is at 0.47, at the edge of it. Everything past the hinge is outside this
+model: the mechanism, the deflection that goes with it, and the strain hardening that would carry the
+section further.
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -985,7 +1027,11 @@ ends it is the assumption this section adds, not the small-deflection one it alr
   nothing to say about the post-buckled shape. A bracket loaded past its yield is outside this model entirely, and the section on yield says how far
   that is: the root yields at 795 N on the 12 mm aluminium bracket, where Euler's load is 11768 N, and
   across the three materials and four depths the yield load comes 7.8 to 215 times before the buckling
-  load, so strength is what ends every bracket in that table rather than stability. One whose deflection is large
+  load, so strength is what ends every bracket in that table rather than stability. Past first yield
+  the root becomes a hinge at the shape factor times that load - 1.5 for a rectangle, so 1192 N on
+  that bracket, still 9.9 times under Euler (`plastic_collapse_load_n`, the subsection above) - and
+  what is still outside the model is everything after the hinge: the mechanism, the deflection, and
+  the strain hardening that would carry the section further. One whose deflection is large
   enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
   solves it without the small-deflection assumption (the section above), and the linear answer is
   optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
@@ -1138,7 +1184,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 155 checks
+python3 tests/test_beamlab.py     # 159 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

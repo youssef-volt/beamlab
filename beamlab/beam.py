@@ -1878,6 +1878,69 @@ def yield_markdown(rows) -> str:
     return "\n".join(out)
 
 
+#: the shape factor of a solid rectangle: its plastic section modulus is 1.5 times the elastic one, so
+#: the load that turns the root into a hinge is 1.5 times the load that first yields it. It is a
+#: property of the shape, not a supplied number.
+RECTANGLE_SHAPE_FACTOR = 1.5
+
+
+def plastic_collapse_load_n(section, length_m: float, yield_pa: float, support: str = "cantilever",
+                            shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> float:
+    """The load at which the root becomes a plastic hinge: ``sigma_y Z / L``, with ``Z`` the plastic modulus.
+
+    The yield table above stops at first yield, which for a rectangular section is when the extreme
+    fibre reaches ``sigma_y`` and the rest of the section is still elastic. A section does not fail
+    there: it carries more until the whole depth is at yield and the root becomes a hinge, and for a
+    rectangle that reserve is the shape factor, ``Z / S = 1.5``. The limit-load answer is the hinge
+    moment over the lever arm and nothing else - rigid-perfectly-plastic, no strain hardening, no
+    mechanism other than the one hinge.
+    """
+    if shape_factor < 1.0:
+        raise ValueError("a shape factor is at least one")
+    return shape_factor * yield_load_n(section, length_m, yield_pa, support)
+
+
+def collapse_rows(width_m: float = 0.030, depths_mm=(12, 20, 40, 60), length_m: float = 0.25,
+                  materials=None):
+    """First yield against plastic collapse, on the same bracket and the same loads as the yield table.
+
+    The Limits say a bracket loaded past its yield is outside this model entirely. Half of that is
+    answerable without leaving the model: the load at which the root becomes a hinge is the yield load
+    times the shape factor, and the ratio of Euler's load to it says whether strength or stability ends
+    the bracket. What stays outside is everything after the hinge - the mechanism, the deflection that
+    got there, and the strain hardening that would carry it further.
+    """
+    from . import section as section_mod
+    materials = materials or section_mod.MATERIALS
+    rows = []
+    for depth_mm in depths_mm:
+        depth_m = depth_mm / 1000.0
+        for name, material in materials.items():
+            sec = section_mod.rectangle(width_m, depth_m, material["density_kg_m3"])
+            EI = material["E_pa"] * sec["I_m4"]
+            p_yield = yield_load_n(sec, length_m, material["yield_pa"])
+            p_collapse = plastic_collapse_load_n(sec, length_m, material["yield_pa"])
+            p_euler = math.pi ** 2 * EI / (4.0 * length_m ** 2)
+            tip_collapse = p_collapse * length_m ** 3 / (3.0 * EI)
+            rows.append({"depth_mm": depth_mm, "material": name, "yield_load_n": p_yield,
+                         "collapse_load_n": p_collapse, "reserve": p_collapse / p_yield,
+                         "euler_over_collapse": p_euler / p_collapse,
+                         "tip_at_collapse_mm": 1000.0 * tip_collapse,
+                         "beta_at_collapse": p_collapse * length_m ** 2 / EI})
+    return rows
+
+
+def collapse_markdown(rows) -> str:
+    out = ["| depth (mm) | material | first yield (N) | plastic collapse (N) | reserve | Euler / collapse | tip at collapse (mm) | P L^2 / EI there |",
+           "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d | %s | %.1f | %.1f | %.2f | %.1f | %.1f | %.2f |"
+                   % (r["depth_mm"], r["material"], r["yield_load_n"], r["collapse_load_n"],
+                      r["reserve"], r["euler_over_collapse"], r["tip_at_collapse_mm"],
+                      r["beta_at_collapse"]))
+    return "\n".join(out)
+
+
 def elastica_rows(length_m: float = 0.25, EI: float = 70.0, loads=ELASTICA_LOADS) -> list[dict]:
     """How far the linear answer is from the elastica, over the loads that make it matter.
 

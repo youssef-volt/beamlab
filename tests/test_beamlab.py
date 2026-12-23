@@ -689,7 +689,23 @@ check("the README quotes the patch table",
                                     "README.md")).read()
           for line in beam.patch_markdown(_patch).splitlines() if line.startswith("|")))
 
-total = ran[0] + 1  # the count check itself
+# --- past first yield: the plastic hinge, which is the shape factor and nothing else
+_collapse = beam.collapse_rows()
+check("the collapse load is the shape factor times the yield load, in every row",
+      all(abs(r["collapse_load_n"] - beam.RECTANGLE_SHAPE_FACTOR * r["yield_load_n"]) < 1e-9
+          for r in _collapse),
+      [r["reserve"] for r in _collapse])
+check("a shape factor of one is first yield, to the last digit",
+      abs(beam.plastic_collapse_load_n({"section_modulus_m3": 1e-6}, 0.25, 276e6, shape_factor=1.0)
+          - beam.yield_load_n({"section_modulus_m3": 1e-6}, 0.25, 276e6)) < 1e-12)
+check("strength ends every bracket in the table before stability does",
+      all(r["euler_over_collapse"] > 1.0 for r in _collapse),
+      min(r["euler_over_collapse"] for r in _collapse))
+check("the README quotes the collapse table",
+      all(line in readme for line in beam.collapse_markdown(_collapse).splitlines()
+          if line.startswith("|")))
+
+total = ran[0] + 1  # the count check itself, computed where every other check has run
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
       "readme says %s, this run counts %d" % (stated.group(1) if stated else "nothing", total))
