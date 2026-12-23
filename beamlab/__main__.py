@@ -706,6 +706,18 @@ def build_parser():
     yd.add_argument("--json", action="store_true")
     yd.set_defaults(func=cmd_yield)
 
+    ph = sub.add_parser("posthinge", help="past the hinge: the tip deflection, and where it stops")
+    ph.add_argument("--width", type=float, default=0.030)
+    ph.add_argument("--depth", type=float, default=0.012, help="depth, m")
+    ph.add_argument("--length", type=float, default=0.25)
+    ph.add_argument("--material", default="aluminium")
+    ph.add_argument("--fractions", type=float, nargs="+", default=list(beam.POST_HINGE_FRACTIONS),
+                    help="load as a fraction of the plastic collapse load")
+    ph.add_argument("--samples", type=int, default=4000)
+    ph.add_argument("--out", default="results")
+    ph.add_argument("--json", action="store_true")
+    ph.set_defaults(func=cmd_posthinge)
+
     el = sub.add_parser("elastica", help="a cantilever past small deflection, solved without the assumption")
     el.add_argument("--length", type=float, default=0.25)
     el.add_argument("--EI", type=float, default=70.0, help="bending stiffness, N m2")
@@ -762,6 +774,30 @@ def build_parser():
     bk.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
     bk.set_defaults(func=cmd_buckling)
     return p
+
+
+def cmd_posthinge(args):
+    """Past the hinge: the tip deflection the model can still answer, and where it stops."""
+    rows = beam.post_hinge_rows(width_m=args.width, depth_m=args.depth, length_m=args.length,
+                                fractions=tuple(args.fractions), material_name=args.material,
+                                samples=args.samples)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "posthinge.json"), "w") as fh:
+            json.dump({"rows": rows, "width_m": args.width, "depth_m": args.depth,
+                       "length_m": args.length, "material": args.material}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.post_hinge_markdown(rows))
+    worst = rows[-1]
+    print("")
+    print("At %.3f of the collapse load the tip has moved %.1f mm against the elastic model's %.1f, "
+          "and the plastic zone reaches %.0f%% of the span. At the collapse load itself the "
+          "deflection is not defined: that is the mechanism, not a number."
+          % (worst["fraction"], worst["tip_mm"], worst["elastic_tip_mm"],
+             100.0 * worst["plastic_zone_over_length"]))
+    return rows
 
 
 def main(argv=None):

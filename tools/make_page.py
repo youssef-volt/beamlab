@@ -28,6 +28,7 @@ SECTIONS = [
     ("taper", "A tapered bracket"),
     ("elastica", "Past small deflection, where the element model stops"),
     ("yield", "What yields, which is long before what buckles"),
+    ("posthinge", "Past the hinge, and the deflection the model can still answer"),
 ]
 CSS = ("body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;"
        "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"

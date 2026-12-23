@@ -705,6 +705,55 @@ check("the README quotes the collapse table",
       all(line in readme for line in beam.collapse_markdown(_collapse).splitlines()
           if line.startswith("|")))
 
+# --- past the hinge: the deflection the model can still answer ----------------------------------
+# the rectangular elastic-plastic curvature is checked against the stress distribution integrated
+# over the depth, because a relation checked against its own inverse proves nothing
+_h = 0.012
+_ys = np.linspace(-_h / 2.0, _h / 2.0, 400001)
+_worst = 0.0
+for _ratio in (1.05, 1.2, 1.35, 1.45, 1.49):
+    _kappa = beam.elastic_plastic_curvature_ratio(_ratio)
+    _ye = (_h / 2.0) / _kappa
+    _stress = np.clip(np.abs(_ys) / _ye, 0.0, 1.0) * np.sign(_ys)
+    _moment_ratio = float(np.sum(_stress * _ys) * (_ys[1] - _ys[0])) / (_h ** 2 / 6.0)
+    _worst = max(_worst, abs(_moment_ratio - _ratio))
+check("the rectangular elastic-plastic curvature is the stress block, integrated over the depth",
+      _worst < 2e-4, "worst %.2e over five moments" % _worst)
+
+_ph_sec = section.rectangle(0.030, 0.012, 2700.0)
+_ph_py = beam.yield_load_n(_ph_sec, L, 270e6)
+_ph_pp = beam.plastic_collapse_load_n(_ph_sec, L, 270e6)
+_ph_below = beam.post_hinge_tip_deflection(_ph_sec, L, 270e6, 69e9, 0.5 * _ph_py)
+check("below first yield the plastic zone is zero and the elastic answer is exact",
+      _ph_below["plastic_zone_m"] == 0.0 and _ph_below["tip_m"] == _ph_below["elastic_tip_m"],
+      _ph_below)
+
+_ph_tips = [beam.post_hinge_tip_deflection(_ph_sec, L, 270e6, 69e9, f * _ph_pp)["tip_m"]
+            for f in (0.9, 0.99, 0.999)]
+_ph_at_collapse = "returned a number"
+try:
+    beam.post_hinge_tip_deflection(_ph_sec, L, 270e6, 69e9, _ph_pp)
+except ValueError:
+    _ph_at_collapse = "refused"
+check("the deflection grows towards the collapse load and does not exist at it",
+      _ph_tips[0] < _ph_tips[1] < _ph_tips[2] and _ph_at_collapse == "refused",
+      (_ph_tips, _ph_at_collapse))
+
+_ph_thin = beam.post_hinge_rows(depth_m=0.012)
+_ph_thick = beam.post_hinge_rows(depth_m=0.060)
+_ph_steel = beam.post_hinge_rows(material_name="steel")
+check("the post-hinge ratio is the load fraction alone: depth and material cancel out",
+      all(abs(a["ratio"] - b["ratio"]) < 1e-9 and abs(a["ratio"] - c["ratio"]) < 1e-9
+          for a, b, c in zip(_ph_thin, _ph_thick, _ph_steel)),
+      [(a["ratio"], b["ratio"]) for a, b in zip(_ph_thin, _ph_thick)][-2:])
+
+_ph_readme = pathlib.Path(__file__).resolve().parents[1].joinpath("README.md").read_text()
+_ph_md = beam.post_hinge_markdown(beam.post_hinge_rows())
+check("the README quotes the post-hinge table, row for row",
+      all(line in _ph_readme for line in _ph_md.splitlines() if line.strip()),
+      _ph_md.splitlines()[2:3])
+
+
 total = ran[0] + 1  # the count check itself, computed where every other check has run
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

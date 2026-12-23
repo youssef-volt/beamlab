@@ -1900,6 +1900,115 @@ def plastic_collapse_load_n(section, length_m: float, yield_pa: float, support: 
     return shape_factor * yield_load_n(section, length_m, yield_pa, support)
 
 
+def elastic_plastic_curvature_ratio(moment_ratio: float,
+                                   shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> float:
+    """Curvature at a moment, in units of the curvature at first yield, for a rectangular section.
+
+    Below first yield the section is elastic and the curvature is proportional to the moment. Above
+    it the extreme fibres are plastic and the elastic core shrinks, which for a rectangle gives
+    ``M / M_p = 1 - (1/3) (kappa_y / kappa)^2`` - exact, from the stress block, and invertible in
+    closed form. At ``M = M_p`` the curvature is unbounded, which is the hinge: a section that can
+    carry the moment at any curvature is a section that has stopped resisting.
+    """
+    r = float(moment_ratio)
+    if r < 0.0:
+        raise ValueError("a moment ratio is not negative")
+    if r <= 1.0:
+        return r
+    if r >= shape_factor:
+        return float("inf")
+    return 1.0 / math.sqrt(3.0 - 2.0 * r)
+
+
+def post_hinge_tip_deflection(section, length_m: float, yield_pa: float, E_pa: float,
+                              load_n: float, samples: int = 4000,
+                              shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> dict:
+    """The tip deflection of a cantilever loaded past first yield, elastic-perfectly-plastic.
+
+    A cantilever's moment field is statically determinate - ``M(x) = P (L - x)`` - so past first
+    yield there is nothing to solve: the section yields over the length where that moment exceeds
+    ``M_y``, the curvature there follows the rectangular elastic-plastic relation, and the tip is the
+    elastic deflection plus the plastic rotation times the lever arm. No plastic hinge length is
+    supplied and no hardening is assumed, which is what the Limits say the model does not have; what
+    this adds is the deflection the Limits leave out, up to the load where it stops being defined.
+
+    At or past the collapse load the answer does not exist: the plastic zone has grown to where the
+    curvature is unbounded and the deflection is not determined by equilibrium, which is the
+    mechanism and not a number.
+    """
+    EI = E_pa * section["I_m4"]
+    My = yield_pa * section["section_modulus_m3"]
+    p_yield = My / length_m
+    p_collapse = shape_factor * p_yield
+    elastic = load_n * length_m ** 3 / (3.0 * EI)
+    if load_n >= p_collapse:
+        raise ValueError("at or past the plastic collapse load the deflection is not determined")
+    if load_n <= p_yield:
+        return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic,
+                "plastic_rotation_rad": 0.0, "plastic_zone_m": 0.0,
+                "p_yield_n": p_yield, "p_collapse_n": p_collapse}
+    zone = length_m - My / load_n
+    kappa_y = My / EI
+    total = 0.0
+    dx = zone / samples
+    for k in range(samples):
+        x = (k + 0.5) * dx
+        moment = load_n * (length_m - x)
+        ratio = elastic_plastic_curvature_ratio(moment / My, shape_factor)
+        total += (ratio - moment / My) * kappa_y * dx
+    return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic + total * length_m,
+            "plastic_rotation_rad": total, "plastic_zone_m": zone,
+            "p_yield_n": p_yield, "p_collapse_n": p_collapse}
+
+
+#: load as a fraction of the plastic collapse load, which is the one number the post-hinge deflection
+#: depends on: the geometry and the modulus cancel out of the ratio
+POST_HINGE_FRACTIONS = (0.5, 0.8, 0.9, 0.95, 0.99, 0.999)
+
+
+def post_hinge_rows(width_m: float = 0.030, depth_m: float = 0.012, length_m: float = 0.25,
+                    fractions=POST_HINGE_FRACTIONS, material_name: str = "aluminium",
+                    samples: int = 4000):
+    """Past the hinge: how far the tip has moved at a given fraction of the collapse load.
+
+    The Limits stop at the hinge and say the deflection after it is outside the model. The deflection
+    *up to* the hinge is not: the moment field is determinate, the rectangular section's
+    elastic-plastic curvature is exact, and the tip follows from integrating it. What this table
+    shows is that the answer is a function of one number - the load as a fraction of the collapse
+    load - because the section, the length and the modulus all cancel out of the ratio.
+    """
+    from . import section as section_mod
+    material = section_mod.MATERIALS[material_name]
+    sec = section_mod.rectangle(width_m, depth_m, material["density_kg_m3"])
+    probe = post_hinge_tip_deflection(sec, length_m, material["yield_pa"], material["E_pa"], 0.0)
+    rows = []
+    for fraction in fractions:
+        load = fraction * probe["p_collapse_n"]
+        out = post_hinge_tip_deflection(sec, length_m, material["yield_pa"], material["E_pa"],
+                                       load, samples=samples)
+        rows.append({"fraction": fraction, "load_n": load,
+                     "elastic_tip_mm": 1000.0 * out["elastic_tip_m"],
+                     "tip_mm": 1000.0 * out["tip_m"],
+                     "ratio": out["tip_m"] / out["elastic_tip_m"],
+                     "plastic_zone_over_length": out["plastic_zone_m"] / length_m,
+                     "p_yield_n": out["p_yield_n"], "p_collapse_n": out["p_collapse_n"]})
+    return rows
+
+
+def post_hinge_markdown(rows) -> str:
+    out = ["| load / collapse load | load (N) | tip, elastic model (mm) | tip with the plastic zone (mm)"
+           " | the elastic model understates it by | plastic zone / length |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.3f | %.1f | %.3f | %.3f | %.0f%% | %.2f |"
+                   % (r["fraction"], r["load_n"], r["elastic_tip_mm"], r["tip_mm"],
+                      100.0 * (r["ratio"] - 1.0), r["plastic_zone_over_length"]))
+    out.append("")
+    out.append("first yield %.1f N, plastic collapse %.1f N" % (rows[0]["p_yield_n"],
+                                                               rows[0]["p_collapse_n"]))
+    return "\n".join(out)
+
+
 def collapse_rows(width_m: float = 0.030, depths_mm=(12, 20, 40, 60), length_m: float = 0.25,
                   materials=None):
     """First yield against plastic collapse, on the same bracket and the same loads as the yield table.

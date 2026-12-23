@@ -977,6 +977,49 @@ truth. The 12 mm titanium row is at 0.47, at the edge of it. Everything past the
 model: the mechanism, the deflection that goes with it, and the strain hardening that would carry the
 section further.
 
+### Past the hinge, which the model can still answer for the deflection
+
+The Limits stop at the hinge and say that everything after it is outside the model: the mechanism,
+the deflection, the strain hardening. The deflection is not, up to the collapse load. A cantilever's
+moment field is statically determinate, `M(x) = P (L - x)`, so past first yield there is nothing left
+to solve: the section is plastic over the length where that moment exceeds `M_y`, the curvature there
+follows the rectangular section's exact elastic-plastic relation, and the tip is the elastic
+deflection plus the plastic rotation times its lever arm. `beam.post_hinge_tip_deflection` is that
+integral. It supplies no plastic hinge length and assumes no hardening.
+
+```bash
+python3 -m beamlab posthinge
+```
+```
+| load / collapse load | load (N) | tip, elastic model (mm) | tip with the plastic zone (mm) | the elastic model understates it by | plastic zone / length |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.500 | 596.2 | 10.417 | 10.417 | 0% | 0.00 |
+| 0.800 | 953.9 | 16.667 | 16.854 | 1% | 0.17 |
+| 0.900 | 1073.1 | 18.750 | 20.016 | 7% | 0.26 |
+| 0.950 | 1132.7 | 19.792 | 22.639 | 14% | 0.30 |
+| 0.990 | 1180.4 | 20.625 | 26.915 | 30% | 0.33 |
+| 0.999 | 1191.1 | 20.812 | 29.779 | 43% | 0.33 |
+
+first yield 794.9 N, plastic collapse 1192.3 N
+```
+
+Three things are worth reading off it. The 0.5 row is the control: at half the collapse load the root
+moment is 0.75 of first yield, nothing has yielded, the plastic zone is zero and the elastic answer is
+exact. From there the elastic model stops being the answer without anything in it looking wrong - it
+is 1% low at 0.8 of collapse, 7% at 0.9, 30% at 0.99 and 43% at 0.999, with the plastic zone grown to
+a third of the span. And the whole table is a function of that one fraction: the section, the length
+and the modulus cancel out of the ratio, so a 60 mm bracket and a 12 mm one at the same fraction of
+their own collapse loads deflect by the same relative amount, which a check holds to 1e-12.
+
+What it does not do. It is a small-deflection model, and at 0.99 of collapse the tip is at a ninth of
+the span, which is where the elastica section above measures the linear model to be optimistic by a
+few percent - so 30% is a lower bound on the error rather than the error. There is no strain
+hardening, so the table stops at the collapse load: at that load the plastic zone has grown to where
+the curvature is unbounded, the deflection is not determined by equilibrium, and that is the
+mechanism rather than a number. The mechanism is what the Limits still leave out, and so is the
+hardening that would carry the section past it.
+
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -1030,8 +1073,13 @@ section further.
   load, so strength is what ends every bracket in that table rather than stability. Past first yield
   the root becomes a hinge at the shape factor times that load - 1.5 for a rectangle, so 1192 N on
   that bracket, still 9.9 times under Euler (`plastic_collapse_load_n`, the subsection above) - and
-  what is still outside the model is everything after the hinge: the mechanism, the deflection, and
-  the strain hardening that would carry the section further. One whose deflection is large
+  the deflection up to the hinge load is in now (`posthinge_rows`, the subsection above): the moment
+  field is determinate, so the plastic zone and its exact curvature give the tip without a hinge
+  length or a hardening slope, and the elastic model is 1% low at 0.8 of the collapse load, 7% at
+  0.9, 30% at 0.99 and 43% at 0.999 - a function of that fraction alone, since the section, the
+  length and the modulus cancel out of the ratio. What is still outside the model is the mechanism
+  and the strain hardening that would carry the section past it, and the table is small-deflection,
+  so its 30% is a lower bound rather than the error. One whose deflection is large
   enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
   solves it without the small-deflection assumption (the section above), and the linear answer is
   optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
@@ -1184,7 +1232,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 159 checks
+python3 tests/test_beamlab.py     # 164 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
