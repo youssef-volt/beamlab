@@ -983,8 +983,12 @@ ends it is the assumption this section adds, not the small-deflection one it alr
   uniform beam at the nodes, and that includes a distributed load: assembled consistently, a uniform
   load gives exact nodal deflections at any element count, and the section above measures it. What is
   approximate for that case is the deflection between nodes - 5.9% at one element, 0.28% at four - and
-  a taper, a support in the middle or a load that is not polynomial within an element make the answer
-  approximate everywhere. The section above measures the support: a pin at mid-span needs a
+  a taper or a support in the middle make the answer approximate everywhere - but a load that is not
+  polynomial within an element does not, and this file used to say it did. A point load between two
+  nodes leaves every nodal answer exact at every mesh (the section above measures 0.000% at the tip and
+  at every node, and 34.3% only at the point under the load at one element), because the consistent
+  vector is the integral of the shape functions against the real load, not the load's value at the
+  node. What a non-polynomial load costs is the field between the nodes, not the nodes. The section above measures the support: a pin at mid-span needs a
   node there, the pinned-pinned control lands on four times the simply supported series to 0.000% at
   thirty-two elements, a clamped root with a pin at mid-span converges to 440.12 Hz against the
   cantilever's 156.79, and a five-element mesh, which has no node at the middle, puts the pin at

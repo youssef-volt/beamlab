@@ -1906,3 +1906,79 @@ def elastica_markdown(rows) -> str:
             r["beta"], r["load_n"], 1000.0 * r["dy_m"], 1000.0 * r["linear_m"],
             r["over_pct"], 1000.0 * r["dx_m"], r["tip_deg"]))
     return "\n".join(out)
+
+
+def _hermite_row(xi):
+    """The four cubic shape functions at a normalised position, for the consistent load integrals."""
+    return np.array([1.0 - 3.0 * xi ** 2 + 2.0 * xi ** 3,
+                     xi - 2.0 * xi ** 2 + xi ** 3,
+                     3.0 * xi ** 2 - 2.0 * xi ** 3,
+                     -xi ** 2 + xi ** 3])
+
+
+def element_patch_load(L: float, w_n_per_m: float, a_m: float, b_m: float):
+    """The consistent nodal load of a uniform load that covers only part of one element.
+
+    ``a_m`` and ``b_m`` are measured from the element's own left node. A load over part of an element
+    is not polynomial in the element's coordinates in the sense the cubic element assumes - the shape
+    functions are cubics and the load is a step - so the nodal vector is the exact integral of the
+    shape functions over the loaded length and the answer is then exact at the nodes for the load it
+    was built for, and approximate for everything the load does between them. Three-point Gauss is
+    exact for these cubics, so the integral is arithmetic rather than an approximation.
+    """
+    a, b = max(0.0, float(a_m)), min(float(L), float(b_m))
+    f = np.zeros(4)
+    if b <= a or w_n_per_m == 0.0:
+        return f
+    gauss = np.array([-0.7745966692414834, 0.0, 0.7745966692414834])
+    weights = np.array([5.0 / 9.0, 8.0 / 9.0, 5.0 / 9.0])
+    half = 0.5 * (b - a)
+    mid = 0.5 * (a + b)
+    for g, wq in zip(gauss, weights):
+        x = mid + half * g
+        xi = x / L
+        f += wq * half * w_n_per_m * _hermite_row(xi) * np.array([1.0, L, 1.0, L])
+    return f
+
+
+def consistent_patch_load(n_elements: int, length_m: float, w_n_per_m: float,
+                          a_m: float, b_m: float):
+    """Assemble a uniform load over ``[a_m, b_m]`` of the span, whatever elements it covers."""
+    ndof = 2 * (n_elements + 1)
+    f = np.zeros(ndof)
+    L = length_m / n_elements
+    for e in range(n_elements):
+        x0, x1 = e * L, (e + 1) * L
+        lo, hi = max(a_m, x0), min(b_m, x1)
+        if hi <= lo:
+            continue
+        fe = element_patch_load(L, w_n_per_m, lo - x0, hi - x0)
+        f[2 * e:2 * e + 4] += fe
+    return f
+
+
+def static_patch(n_elements: int, length_m: float, EI: float, mass_per_m: float,
+                 w_n_per_m: float, a_m: float, b_m: float, support: str = "cantilever"):
+    """Tip deflection under a uniform load that covers only part of the span."""
+    K, _ = assemble(n_elements, length_m, EI, mass_per_m)
+    f = consistent_patch_load(n_elements, length_m, w_n_per_m, a_m, b_m)
+    fixed = fixed_dofs(n_elements, support)
+    free = [d for d in range(K.shape[0]) if d not in fixed]
+    u = np.zeros(K.shape[0])
+    u[free] = np.linalg.solve(K[np.ix_(free, free)], f[free])
+    return {"tip_deflection_m": float(u[-2])}
+
+
+def exact_patch_tip_deflection(length_m: float, EI: float, w_n_per_m: float,
+                               a_m: float, b_m: float) -> float:
+    """The cantilever's tip deflection under a patch load, by virtual work.
+
+    A point load ``P`` at ``x`` puts ``P x^2 (3L - x) / 6EI`` at the tip, so a uniform load over
+    ``[a, b]`` puts the integral of that over the loaded length there: ``w/(6EI) [L x^3 - x^4/4]``
+    between the two ends. It is exact for any patch and any span, which is what makes it a check
+    rather than another approximation.
+    """
+    def primitive(x):
+        return length_m * x ** 3 - 0.25 * x ** 4
+
+    return w_n_per_m * (primitive(b_m) - primitive(a_m)) / (6.0 * EI)
