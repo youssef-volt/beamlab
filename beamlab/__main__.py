@@ -225,6 +225,30 @@ def cmd_udl(args):
     return rows
 
 
+def cmd_patch(args):
+    """A load over part of the span: what is exact at the nodes, and what is not between them."""
+    sec = section.rectangle(args.width, args.thickness, args.density)
+    EI = args.modulus * sec["I_m4"]
+    rep = beam.patch_sweep(args.length, EI, sec["mass_per_m"], args.load, args.from_m, args.to_m)
+    print(beam.patch_markdown(rep))
+    print("")
+    rows = rep["rows"]
+    print(textwrap.fill(
+        "The tip is exact at every mesh, one element included, and so is the root moment from the "
+        "fourth element on: the consistent vector is the integral of the shape functions over the "
+        "loaded length, so the nodes get the answer the load really gives them rather than the "
+        "load's value sampled at a node. What is not exact is the field between the nodes, and it "
+        "is exact the moment a node sits at each end of the load - %.3f%% at one element, %.3f%% at "
+        "two, and nothing at all at five, where %.2f m and %.2f m are nodes."
+        % (abs(rows[0]["field_error_pct"]), abs(rows[1]["field_error_pct"]), args.from_m,
+           args.to_m), width=92))
+    if args.json:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "patch.json"), "w") as fh:
+            json.dump({"section": sec, "EI_nm2": EI, "rows": rows}, fh, indent=1)
+    return rep
+
+
 def cmd_buckling(args):
     """The first mode against compressive load, and the load where it reaches zero."""
     EI = args.modulus * args.width * args.depth ** 3 / 12.0
@@ -635,6 +659,19 @@ def build_parser():
     u.add_argument("--out", default="results")
     u.add_argument("--json", action="store_true")
     u.set_defaults(func=cmd_udl)
+
+    pa = sub.add_parser("patch", help="a distributed load over part of the span")
+    pa.add_argument("--length", type=float, default=0.250)
+    pa.add_argument("--width", type=float, default=0.030)
+    pa.add_argument("--thickness", type=float, default=0.012)
+    pa.add_argument("--density", type=float, default=section.ALUMINIUM["density_kg_m3"])
+    pa.add_argument("--modulus", type=float, default=section.ALUMINIUM["E_pa"])
+    pa.add_argument("--load", type=float, default=100.0, help="distributed load over the patch, N/m")
+    pa.add_argument("--from-m", type=float, default=0.10)
+    pa.add_argument("--to-m", type=float, default=0.20)
+    pa.add_argument("--out", default="results")
+    pa.add_argument("--json", action="store_true")
+    pa.set_defaults(func=cmd_patch)
 
     mp = sub.add_parser("midpin", help="a support in the middle of the span, which needs a node")
     mp.add_argument("--length", type=float, default=0.25)

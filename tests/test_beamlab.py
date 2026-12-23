@@ -657,6 +657,38 @@ check("the README quotes the elastica table",
                                     "README.md")).read()
           for line in beam.elastica_markdown(_el).splitlines() if line.startswith("|")))
 
+# --- a load over part of the span, which the package could not take before
+_EIp, _Lp, _mp, _wp = 298.08, 0.25, 0.972, 100.0
+# the control: a patch that covers the whole element is the textbook nodal vector, to the digit
+_fe = beam.element_patch_load(_Lp, _wp, 0.0, _Lp)
+check("a patch that covers the whole span is the textbook nodal vector",
+      np.allclose(_fe, [_wp * _Lp / 2, _wp * _Lp ** 2 / 12, _wp * _Lp / 2,
+                        -_wp * _Lp ** 2 / 12], rtol=0, atol=1e-12), _fe)
+# and the exact answer reduces to the uniform-load closed form when the patch is the whole span
+check("the patch's exact tip deflection is the uniform-load one when the patch is the whole span",
+      abs(beam.exact_patch_tip_deflection(_Lp, _EIp, _wp, 0.0, _Lp)
+          - beam.exact_udl_tip_deflection(_Lp, _EIp, _wp)) < 1e-18)
+_patch = beam.patch_sweep(_Lp, _EIp, _mp, _wp)
+_rows_p = {r["n_elements"]: r for r in _patch["rows"]}
+check("the tip is exact at every mesh under a patch load",
+      max(abs(r["tip_error_pct"]) for r in _patch["rows"]) < 1e-6, _patch["rows"])
+check("the root moment is exact once an element ends inside the unloaded span",
+      abs(_rows_p[1]["moment_error_pct"] + 15.556) < 0.01
+      and all(abs(_rows_p[n]["moment_error_pct"]) < 1e-6 for n in (4, 8, 16, 32)))
+# the reference is quadrature, so "exact" means below its own error: the worst node case is still
+# smaller than the best non-node case, which is the statement worth holding
+check("the field is exact when a node sits at each end of the load",
+      max(abs(_rows_p[n]["field_error_pct"]) for n in (5, 10, 20)) < 1e-6
+      < min(abs(_rows_p[n]["field_error_pct"]) for n in (2, 4, 8, 16, 32)),
+      [abs(_rows_p[n]["field_error_pct"]) for n in (5, 10, 20, 2, 32)])
+check("and between them it converges as the mesh refines",
+      abs(_rows_p[2]["field_error_pct"]) > abs(_rows_p[4]["field_error_pct"])
+      > abs(_rows_p[8]["field_error_pct"]) > 0.0)
+check("the README quotes the patch table",
+      all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    "README.md")).read()
+          for line in beam.patch_markdown(_patch).splitlines() if line.startswith("|")))
+
 total = ran[0] + 1  # the count check itself
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,

@@ -1982,3 +1982,80 @@ def exact_patch_tip_deflection(length_m: float, EI: float, w_n_per_m: float,
         return length_m * x ** 3 - 0.25 * x ** 4
 
     return w_n_per_m * (primitive(b_m) - primitive(a_m)) / (6.0 * EI)
+
+
+def exact_patch_field(length_m: float, EI: float, w_n_per_m: float, a_m: float, b_m: float,
+                      x_m: float) -> float:
+    """The cantilever's deflection at ``x`` under a patch load, by the point-load influence.
+
+    A unit load at ``s`` deflects ``x`` by ``x^2 (3s - x)/6EI`` when the load is beyond it and by
+    ``s^2 (3x - s)/6EI`` when it is behind it, so the patch is that influence integrated over the
+    loaded length. Quadrature rather than a closed form because the two branches meet at ``x``, and
+    twenty thousand points is far below the errors being measured.
+    """
+    s = np.linspace(a_m, b_m, 20001)
+    influence = np.where(x_m <= s, x_m * x_m * (3.0 * s - x_m),
+                         s * s * (3.0 * x_m - s)) / (6.0 * EI)
+    return float(np.trapezoid(w_n_per_m * influence, s))
+
+
+def patch_sweep(length_m: float = 0.25, EI: float = 298.08, mass_per_m: float = 0.972,
+                w_n_per_m: float = 100.0, a_m: float = 0.10, b_m: float = 0.20,
+                element_counts=(1, 2, 4, 5, 8, 10, 16, 20, 32), probe_m: float = None):
+    """What a load over part of the span costs, node by node and between them.
+
+    The package could take a point load between two nodes and a uniform load over the whole span, and
+    nothing in between: a distributed load over part of the beam is the commonest of the three in a
+    real bracket (a motor bolted over 40% of it, a cable tray resting on the middle) and it had no
+    function. The consistent vector for it is the integral of the cubic shape functions over the
+    loaded length, which is exact arithmetic, so the nodal answer is exact for the same reason the
+    point load's is - and the section is here to show which answers that covers.
+    """
+    if probe_m is None:
+        probe_m = 0.5 * (a_m + b_m)
+    tip_exact = exact_patch_tip_deflection(length_m, EI, w_n_per_m, a_m, b_m)
+    moment_exact = w_n_per_m * (b_m ** 2 - a_m ** 2) / 2.0
+    field_exact = exact_patch_field(length_m, EI, w_n_per_m, a_m, b_m, probe_m)
+    rows = []
+    for n in element_counts:
+        h = length_m / n
+        K, _ = assemble(n, length_m, EI, mass_per_m)
+        f = consistent_patch_load(n, length_m, w_n_per_m, a_m, b_m)
+        fixed = fixed_dofs(n, "cantilever")
+        free = [d for d in range(K.shape[0]) if d not in fixed]
+        u = np.zeros(K.shape[0])
+        u[free] = np.linalg.solve(K[np.ix_(free, free)], f[free])
+        root_moment = EI * (-6.0 * u[0] - 4.0 * h * u[1] + 6.0 * u[2] - 2.0 * h * u[3]) / h ** 2
+        e = min(n - 1, int(probe_m / h))
+        xi = (probe_m - e * h) / h
+        field = float((_hermite_row(xi) * np.array([1.0, h, 1.0, h])) @ u[2 * e:2 * e + 4])
+        rows.append({"n_elements": n, "node_at_ends": bool(abs(a_m / h - round(a_m / h)) < 1e-9
+                                                          and abs(b_m / h - round(b_m / h)) < 1e-9),
+                     "tip_error_pct": 100.0 * (u[-2] - tip_exact) / tip_exact,
+                     "moment_error_pct": 100.0 * (root_moment - moment_exact) / moment_exact,
+                     "field_error_pct": 100.0 * (field - field_exact) / field_exact})
+    return {"rows": rows, "a_m": a_m, "b_m": b_m, "probe_m": probe_m, "w_n_per_m": w_n_per_m,
+            "length_m": length_m, "tip_exact_m": tip_exact, "moment_exact_nm": moment_exact}
+
+
+def _tiny(pct: float, digits: int = 3) -> str:
+    """A percentage, with a value under half of the last digit printed as a clean zero.
+
+    Every table here prints a difference from an exact answer, and an exact answer prints as
+    "-0.000%" or "+0.000%" depending on which side of zero the arithmetic landed. A reader should not
+    have to wonder whether that sign means anything.
+    """
+    if abs(pct) < 0.5 * 10.0 ** (-digits):
+        return "0." + "0" * digits + "%"
+    return "%+.*f%%" % (digits, pct)
+
+
+def patch_markdown(rep) -> str:
+    out = ["| elements | a node at each end of the load | tip error | root moment error | the field at %.3f m |"
+           % rep["probe_m"],
+           "| ---: | :---: | ---: | ---: | ---: |"]
+    for r in rep["rows"]:
+        out.append("| %d | %s | %s | %s | %s |" % (
+            r["n_elements"], "yes" if r["node_at_ends"] else "no",
+            _tiny(r["tip_error_pct"]), _tiny(r["moment_error_pct"]), _tiny(r["field_error_pct"])))
+    return "\n".join(out)

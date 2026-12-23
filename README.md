@@ -773,6 +773,47 @@ the node where the thing is. A load or a payload between two nodes is not wrong,
 its own element only, and the error is a fraction of a percent once the mesh is fine enough that the
 station is a small part of an element away from the node.
 
+## A load over part of the span, which the package could not take at all
+
+A point load between two nodes was in, and a uniform load over the whole span was in; a distributed
+load over part of the span was not, and it is the commonest of the three on a real bracket - a motor
+bolted over 40% of the beam, a tray resting on the middle of it. The consistent vector for it is the
+integral of the cubic shape functions over the loaded length rather than the load's value at a node,
+which is exact arithmetic on these cubics (three-point Gauss integrates them exactly), so the nodes get
+the answer the load really gives them. This is the same argument the point-load section makes, and the
+table says how far it carries.
+
+```bash
+python3 -m beamlab patch
+```
+```
+| elements | a node at each end of the load | tip error | root moment error | the field at 0.150 m |
+| ---: | :---: | ---: | ---: | ---: |
+| 1 | no | 0.000% | -15.556% | -5.552% |
+| 2 | no | 0.000% | -0.236% | -0.181% |
+| 4 | no | 0.000% | 0.000% | -0.032% |
+| 5 | yes | 0.000% | 0.000% | 0.000% |
+| 8 | no | 0.000% | 0.000% | -0.001% |
+| 10 | yes | 0.000% | 0.000% | 0.000% |
+| 16 | no | 0.000% | 0.000% | 0.000% |
+| 20 | yes | 0.000% | 0.000% | 0.000% |
+| 32 | no | 0.000% | 0.000% | 0.000% |
+```
+
+The load is 100 N/m over 0.10 m to 0.20 m of a 0.25 m cantilever, which is 10 N whose centroid sits
+0.15 m from the root, so the root moment is 1.500 N m and the tip deflection 7.688e-5 m by virtual
+work. The tip is exact at every mesh, one element included. The root moment is exact from four elements
+on and 15.6% low at one, which is not a convergence failure but the one element being unable to hold
+the load's edge and its root at once. The field at the middle of the patch is the only column that is
+wrong at a fine mesh at all: 5.55% low at one element, 0.18% at two, 0.032% at four, and zero to every digit printed
+whenever a node sits at each end of the load, which is the 5, 10 and 20 rows - those come back at
+2e-9%, which is the quadrature the reference is integrated with rather than the element.
+
+So the rule from the point-load section holds for a patch as well, and the patch makes it sharper:
+put nodes at the ends of the load and every column is exact at any mesh; leave them out and the nodes
+are still exact, but the deflection under the load and the moment inside it are not, and their error is
+what the mesh buys back.
+
 ## A support in the middle, which the mesh has to be able to hold
 
 The Limits say a support in the middle makes the answer approximate everywhere. It is worse than
@@ -1097,7 +1138,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 148 checks
+python3 tests/test_beamlab.py     # 155 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
