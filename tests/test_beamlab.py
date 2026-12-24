@@ -739,6 +739,40 @@ check("the deflection grows towards the collapse load and does not exist at it",
       _ph_tips[0] < _ph_tips[1] < _ph_tips[2] and _ph_at_collapse == "refused",
       (_ph_tips, _ph_at_collapse))
 
+def _tip_by_slope(sec, length_m, yield_pa, E_pa, load_n, n=20000):
+    """The same tip by the other route: curvature to slope, slope to deflection.
+
+    The slope at x is the curvature integrated from the clamped root, ``theta(x) = int_0^x kappa ds``,
+    and the tip is ``int_0^L theta dx``. It shares no line with ``post_hinge_tip_deflection`` except
+    the curvature relation, so it pins the lever arm the tip is integrated against - the weight that
+    was the full span until 24 December and overstated the tip by 1.3% at 0.999 of the collapse load.
+    """
+    EI = E_pa * sec["I_m4"]
+    My = yield_pa * sec["section_modulus_m3"]
+    kappa_y = My / EI
+    dx = length_m / n
+    kappa = [beam.elastic_plastic_curvature_ratio(load_n * (length_m - (k + 0.5) * dx) / My)
+             * kappa_y for k in range(n)]
+    theta = 0.0
+    tip = 0.0
+    for k in range(n):
+        theta += kappa[k] * dx
+        tip += theta * dx
+    return tip
+
+
+_ph_route = {f: (beam.post_hinge_tip_deflection(_ph_sec, L, 270e6, 69e9, f * _ph_pp)["tip_m"],
+                 _tip_by_slope(_ph_sec, L, 270e6, 69e9, f * _ph_pp))
+             for f in (0.9, 0.99, 0.999)}
+check("the tip is the curvature integrated against its own lever arm, by both routes",
+      all(abs(a - b) / b < 5e-4 for a, b in _ph_route.values()),
+      {f: (round(a * 1e3, 4), round(b * 1e3, 4)) for f, (a, b) in _ph_route.items()})
+
+_ph_hinge = beam.post_hinge_tip_deflection(_ph_sec, L, 270e6, 69e9, 0.99 * _ph_pp)
+check("the plastic rotation is reported unweighted, so it stays a rotation",
+      abs(_ph_hinge["plastic_rotation_rad"] * L) > abs(_ph_hinge["tip_m"] - _ph_hinge["elastic_tip_m"]),
+      (_ph_hinge["plastic_rotation_rad"] * L, _ph_hinge["tip_m"] - _ph_hinge["elastic_tip_m"]))
+
 _ph_thin = beam.post_hinge_rows(depth_m=0.012)
 _ph_thick = beam.post_hinge_rows(depth_m=0.060)
 _ph_steel = beam.post_hinge_rows(material_name="steel")

@@ -2037,9 +2037,13 @@ def post_hinge_tip_deflection(section, length_m: float, yield_pa: float, E_pa: f
     A cantilever's moment field is statically determinate - ``M(x) = P (L - x)`` - so past first
     yield there is nothing to solve: the section yields over the length where that moment exceeds
     ``M_y``, the curvature there follows the rectangular elastic-plastic relation, and the tip is the
-    elastic deflection plus the plastic rotation times the lever arm. No plastic hinge length is
-    supplied and no hardening is assumed, which is what the Limits say the model does not have; what
-    this adds is the deflection the Limits leave out, up to the load where it stops being defined.
+    curvature integrated against its own lever arm, ``int kappa(x) (L - x) dx``, which is the
+    unit-load weight for a tip deflection. Until 24 December this weighted every plastic fibre by the
+    full span instead - the plastic rotation times ``L`` - which is the answer for a hinge at the root
+    and an overstatement for a plastic zone spread along it: 1.3% on the tip at 0.999 of the collapse
+    load on the bracket in the table. No plastic hinge length is supplied and no hardening is
+    assumed, which is what the Limits say the model does not have; what this adds is the deflection
+    the Limits leave out, up to the load where it stops being defined.
 
     At or past the collapse load the answer does not exist: the plastic zone has grown to where the
     curvature is unbounded and the deflection is not determined by equilibrium, which is the
@@ -2059,13 +2063,16 @@ def post_hinge_tip_deflection(section, length_m: float, yield_pa: float, E_pa: f
     zone = length_m - My / load_n
     kappa_y = My / EI
     total = 0.0
+    weighted = 0.0
     dx = zone / samples
     for k in range(samples):
         x = (k + 0.5) * dx
         moment = load_n * (length_m - x)
         ratio = elastic_plastic_curvature_ratio(moment / My, shape_factor)
-        total += (ratio - moment / My) * kappa_y * dx
-    return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic + total * length_m,
+        extra = (ratio - moment / My) * kappa_y
+        total += extra * dx
+        weighted += extra * (length_m - x) * dx
+    return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic + weighted,
             "plastic_rotation_rad": total, "plastic_zone_m": zone,
             "p_yield_n": p_yield, "p_collapse_n": p_collapse}
 

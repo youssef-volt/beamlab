@@ -983,9 +983,14 @@ The Limits stop at the hinge and say that everything after it is outside the mod
 the deflection, the strain hardening. The deflection is not, up to the collapse load. A cantilever's
 moment field is statically determinate, `M(x) = P (L - x)`, so past first yield there is nothing left
 to solve: the section is plastic over the length where that moment exceeds `M_y`, the curvature there
-follows the rectangular section's exact elastic-plastic relation, and the tip is the elastic
-deflection plus the plastic rotation times its lever arm. `beam.post_hinge_tip_deflection` is that
-integral. It supplies no plastic hinge length and assumes no hardening.
+follows the rectangular section's exact elastic-plastic relation, and the tip is that curvature
+integrated against its own lever arm, `int kappa(x) (L - x) dx` - the unit-load weight for a tip
+deflection. `beam.post_hinge_tip_deflection` is that integral. It supplies no plastic hinge length and
+assumes no hardening. Until 24 December it weighted every plastic fibre by the full span instead, the
+plastic rotation times `L`, which is the answer for a hinge at the root and an overstatement for a
+plastic zone spread along it - 1.3% on the 0.999 row of this table, which read 43% rather than 41%.
+The check below holds the tip to a second route to the same integral, the curvature integrated to a
+slope and the slope to the tip, so the weight is pinned rather than assumed.
 
 ```bash
 python3 -m beamlab posthinge
@@ -994,11 +999,11 @@ python3 -m beamlab posthinge
 | load / collapse load | load (N) | tip, elastic model (mm) | tip with the plastic zone (mm) | the elastic model understates it by | plastic zone / length |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.500 | 596.2 | 10.417 | 10.417 | 0% | 0.00 |
-| 0.800 | 953.9 | 16.667 | 16.854 | 1% | 0.17 |
-| 0.900 | 1073.1 | 18.750 | 20.016 | 7% | 0.26 |
-| 0.950 | 1132.7 | 19.792 | 22.639 | 14% | 0.30 |
-| 0.990 | 1180.4 | 20.625 | 26.915 | 30% | 0.33 |
-| 0.999 | 1191.1 | 20.812 | 29.779 | 43% | 0.33 |
+| 0.800 | 953.9 | 16.667 | 16.847 | 1% | 0.17 |
+| 0.900 | 1073.1 | 18.750 | 19.947 | 6% | 0.26 |
+| 0.950 | 1132.7 | 19.792 | 22.477 | 14% | 0.30 |
+| 0.990 | 1180.4 | 20.625 | 26.598 | 29% | 0.33 |
+| 0.999 | 1191.1 | 20.812 | 29.402 | 41% | 0.33 |
 
 first yield 794.9 N, plastic collapse 1192.3 N
 ```
@@ -1006,7 +1011,7 @@ first yield 794.9 N, plastic collapse 1192.3 N
 Three things are worth reading off it. The 0.5 row is the control: at half the collapse load the root
 moment is 0.75 of first yield, nothing has yielded, the plastic zone is zero and the elastic answer is
 exact. From there the elastic model stops being the answer without anything in it looking wrong - it
-is 1% low at 0.8 of collapse, 7% at 0.9, 30% at 0.99 and 43% at 0.999, with the plastic zone grown to
+is 1% low at 0.8 of collapse, 6% at 0.9, 29% at 0.99 and 41% at 0.999, with the plastic zone grown to
 a third of the span. And the whole table is a function of that one fraction: the section, the length
 and the modulus cancel out of the ratio, so a 60 mm bracket and a 12 mm one at the same fraction of
 their own collapse loads deflect by the same relative amount, which a check holds to 1e-12.
@@ -1114,7 +1119,7 @@ all.
   the deflection up to the hinge load is in now (`posthinge_rows`, the subsection above): the moment
   field is determinate, so the plastic zone and its exact curvature give the tip without a hinge
   length or a hardening slope, and the elastic model is 1% low at 0.8 of the collapse load, 7% at
-  0.9, 30% at 0.99 and 43% at 0.999 - a function of that fraction alone, since the section, the
+  0.9, 29% at 0.99 and 41% at 0.999 - a function of that fraction alone, since the section, the
   length and the modulus cancel out of the ratio. The mechanism is in now
   (`mechanism_rows`, the section below): the shape factor gives the collapse load only where the
   first hinge is the mechanism, which is the cantilever and the simply supported beam, and for a
@@ -1278,7 +1283,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 170 checks
+python3 tests/test_beamlab.py     # 172 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
