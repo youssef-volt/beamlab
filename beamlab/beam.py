@@ -133,7 +133,7 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
              tip_mass_kg: float = 0.0, payload_mass_kg: float = 0.0,
              payload_node: int | None = None, rotary_per_m: float = 0.0,
              shear_ga_n: float = 0.0, timoshenko_mass: bool = False, tip_offset_m: float = 0.0,
-             bolt_spring_nm_per_rad: float = 0.0):
+             bolt_spring_nm_per_rad: float = 0.0, payload_offset_m: float = 0.0):
     """Global stiffness and mass matrices for a uniform beam of ``n_elements`` elements.
 
     ``tip_mass_kg`` is a point mass at the free end: it is added to the transverse degree of
@@ -177,24 +177,44 @@ def assemble(n_elements: int, length_m: float, EI: float, mass_per_m: float,
             # degree of freedom; through a bolt spring the payload turns on a degree of freedom of
             # its own and the spring ties the two together, which is the serial compliance a real
             # joint has and a rigid clamp does not.
-            inertia = tip_mass_kg * tip_offset_m * tip_offset_m
+            #: the kinetic energy of a point mass whose centre of mass sits h off the axis is
+            #: 1/2 m (w_dot + h theta_dot)^2: the mass, the coupling and the rotary inertia, in one
+            #: 2x2 block. This carried the rotary term alone until 25 December, which dropped the
+            #: coupling - the larger of the two wherever the slope is comparable to the deflection
+            #: over h - and made every offset in the table below about a third of what it is.
+            h = tip_offset_m
+            w_tip = 2 * n_elements
+            beam_rot = 2 * n_elements + 1
             if bolt_spring_nm_per_rad > 0.0:
-                beam_rot = 2 * n_elements + 1
                 payload_rot = ndof - 1
                 k = bolt_spring_nm_per_rad
                 K[beam_rot, beam_rot] += k
                 K[payload_rot, payload_rot] += k
                 K[beam_rot, payload_rot] -= k
                 K[payload_rot, beam_rot] -= k
-                M[payload_rot, payload_rot] += inertia
+                M[w_tip, payload_rot] += tip_mass_kg * h
+                M[payload_rot, w_tip] += tip_mass_kg * h
+                M[payload_rot, payload_rot] += tip_mass_kg * h * h
             else:
-                M[2 * n_elements + 1, 2 * n_elements + 1] += inertia
+                M[w_tip, beam_rot] += tip_mass_kg * h
+                M[beam_rot, w_tip] += tip_mass_kg * h
+                M[beam_rot, beam_rot] += tip_mass_kg * h * h
     if payload_mass_kg:
         if payload_node is None:
             raise ValueError("a payload mass needs the node it sits on")
         if not 0 <= int(payload_node) <= n_elements:
             raise ValueError("the payload node is outside the beam")
-        M[2 * int(payload_node), 2 * int(payload_node)] += payload_mass_kg
+        node = int(payload_node)
+        M[2 * node, 2 * node] += payload_mass_kg
+        if payload_offset_m:
+            #: an interior payload with its centre of mass h off the neutral axis moves with the
+            #: node's translation and its slope together: the kinetic energy of a point mass there
+            #: is 1/2 m (w_dot + h theta_dot)^2, which is a full 2x2 block - the mass, the coupling
+            #: and the rotary inertia - and not the rotary term alone.
+            h = payload_offset_m
+            M[2 * node, 2 * node + 1] += payload_mass_kg * h
+            M[2 * node + 1, 2 * node] += payload_mass_kg * h
+            M[2 * node + 1, 2 * node + 1] += payload_mass_kg * h * h
     return K, M
 
 
@@ -489,7 +509,7 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
                 root_spring_nm_per_rad: float = 0.0, axial_load_n: float = 0.0,
                 rotary_per_m: float = 0.0, shear_ga_n: float = 0.0,
                 timoshenko_mass: bool = False, tip_offset_m: float = 0.0,
-                bolt_spring_nm_per_rad: float = 0.0, pin_nodes=()):
+                bolt_spring_nm_per_rad: float = 0.0, pin_nodes=(), payload_offset_m: float = 0.0):
     """Natural frequencies in Hz from the generalised eigenproblem, supports applied by row/column.
 
     ``root_spring_nm_per_rad`` replaces the clamped root's rigid slope with a rotational spring, which
@@ -498,7 +518,8 @@ def frequencies(n_elements: int, length_m: float, EI: float, mass_per_m: float, 
     """
     K, M = assemble(n_elements, length_m, EI, mass_per_m, tip_mass_kg, payload_mass_kg,
                     payload_node, rotary_per_m, shear_ga_n, timoshenko_mass,
-                    tip_offset_m=tip_offset_m, bolt_spring_nm_per_rad=bolt_spring_nm_per_rad)
+                    tip_offset_m=tip_offset_m, bolt_spring_nm_per_rad=bolt_spring_nm_per_rad,
+                    payload_offset_m=payload_offset_m)
     if axial_load_n:
         L = length_m / n_elements
         for e in range(n_elements):

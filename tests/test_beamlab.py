@@ -454,8 +454,8 @@ check("the payload offset is rotary inertia and it only ever lowers the mode",
       [r["offset_m"] for r in _off] == [0.0, 0.01, 0.02, 0.05, 0.10]
       and _off[0]["drop_pct"] == 0.0
       and all(b["f1_hz"] < a["f1_hz"] for a, b in zip(_off, _off[1:])))
-check("and a hundred millimetres of offset is worth more than a rounding difference",
-      _off[-1]["drop_pct"] < -5.0, _off[-1]["drop_pct"])
+check("a hundred millimetres of offset is worth about thirty per cent, which needs the coupling",
+      -35.0 < _off[-1]["drop_pct"] < -25.0, _off[-1]["drop_pct"])
 # the knob is reachable from the command line, which is what makes it a tool and not a library call
 _buf = io.StringIO()
 with contextlib.redirect_stdout(_buf):
@@ -463,7 +463,7 @@ with contextlib.redirect_stdout(_buf):
 _cli_out = _buf.getvalue()
 check("the tipmass command prints the offset sweep when asked for one",
       "| payload centre of mass | first mode | against on-axis |" in _cli_out
-      and "| 100 mm | 86.37 Hz | -9.9% |" in _cli_out, _cli_out[:200])
+      and "| 100 mm | 67.24 Hz | -29.8% |" in _cli_out, _cli_out[:200])
 check("and says why there is no closed form beside it",
       "no rotary inertia" in _cli_out)
 _readme_off = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -496,18 +496,21 @@ check("the README quotes the whole advice table",
 _bolt = beam.bolt_sweep()
 _rigid = beam.frequencies(32, 0.25, 298.08, 0.972, 1, "cantilever", tip_mass_kg=0.1,
                           tip_offset_m=0.10)[0]
-check("a rigid bolt spring reproduces the offset table's 86.37 Hz",
-      abs(_rigid - 86.37) < 0.01 and abs(_bolt[-1]["f1_hz"] - _rigid) < 0.05,
+check("a rigid bolt spring reproduces the offset table's own 67.24 Hz",
+      abs(_rigid - 67.24) < 0.01 and abs(_bolt[-1]["f1_hz"] - _rigid) < 0.05,
       (_rigid, _bolt[-1]["f1_hz"]))
 check("the joint only ever softens the first mode",
       all(_bolt[i]["f1_hz"] < _bolt[i + 1]["f1_hz"] for i in range(len(_bolt) - 1))
       and all(r["drop_pct"] <= 0.0 for r in _bolt),
       [(r["k_nm_per_rad"], r["f1_hz"]) for r in _bolt])
-check("a joint twice the beam's own stiffness costs under half a percent",
-      min(r["drop_pct"] for r in _bolt if r["joint_over_beam"] >= 2.0) > -0.5,
+check("a joint twice the beam's own stiffness costs under one per cent",
+      min(r["drop_pct"] for r in _bolt if r["joint_over_beam"] >= 2.0) > -1.0,
       [r for r in _bolt if r["joint_over_beam"] >= 2.0])
-check("and a soft one replaces the bending mode with the payload's own rotation",
-      _bolt[0]["f1_hz"] < 0.5 * _rigid and abs(_bolt[0]["f2_hz"] - 96.1) < 1.0, _bolt[0])
+_bare_first = beam.frequencies(32, 0.25, 298.08, 0.972, 1, "cantilever")[0]
+check("and a soft one replaces the bending mode with the payload's own rotation, which frees the beam",
+      _bolt[0]["f1_hz"] < 0.5 * _rigid
+      and abs(_bolt[0]["f2_hz"] - _bare_first) / _bare_first < 0.05,
+      (_bolt[0], _bare_first))
 check("the README quotes the bolt table the code produces",
       all(line in _readme_bolt for line in beam.bolt_markdown(_bolt, _rigid).splitlines()
           if line.startswith("|")))

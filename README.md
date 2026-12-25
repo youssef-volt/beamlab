@@ -631,21 +631,26 @@ stand in for the pair: the EI that reproduces the first mode is 1.13 times the E
 tip deflection at a quarter steel, and 0.34 times it at all-steel, so an equivalent-modulus model is
 right for one answer and wrong for the other. `material_elements` is the honest way to say it.
 
-The offset a payload's centre of mass can sit off the neutral axis is rotary inertia - a mass m
-at height h brings m h^2 with it - and the element model takes it on the rotational degree
-of freedom at the tip. On this bracket with a 0.1 kg payload:
+The offset a payload's centre of mass can sit off the neutral axis is a coupled translation and
+rotation - a mass m at height h moving with `w_dot + h theta_dot` - and the element model takes the
+whole 2x2 block of that on the tip's own degrees of freedom. On this bracket with a 0.1 kg payload:
 
 ```
 | payload centre of mass | first mode | against on-axis |
 | ---: | ---: | ---: |
 | 0 mm | 95.82 Hz | +0.0% |
-| 10 mm | 95.72 Hz | -0.1% |
-| 20 mm | 95.41 Hz | -0.4% |
-| 50 mm | 93.31 Hz | -2.6% |
-| 100 mm | 86.37 Hz | -9.9% |
+| 10 mm | 92.36 Hz | -3.6% |
+| 20 mm | 89.03 Hz | -7.1% |
+| 50 mm | 79.85 Hz | -16.7% |
+| 100 mm | 67.24 Hz | -29.8% |
 
-Ten millimetres is nothing and a hundred is 10% of the first mode, which is the difference
-between a payload bolted flat to the face and one standing on a bracket.
+Ten millimetres is 3.6% of the first mode and a hundred is 30%, which is the difference between a
+payload bolted flat to the face and one standing on a bracket. Those numbers are larger than the ones
+this table carried until 25 December, and the reason is in the model rather than in the beam: a mass m
+whose centre of mass sits h off the axis has the kinetic energy `1/2 m (w_dot + h theta_dot)^2`, which
+is the mass, the coupling `m h` and the rotary inertia `m h^2` together. The element carried the rotary
+term alone, which drops the coupling - the larger of the two wherever the slope is comparable to the
+deflection over h, and at the tip it is three times the size. The corrected block is the whole 2x2.
 
 ## Which model to use, instead of being told to ask
 
@@ -683,23 +688,23 @@ above describes, and the advice is about the pairing rather than about the eleme
 The Limits say the tip mass has "no bolt compliance between it and the beam". That is the last of the
 three omissions the payload section names, and it is the one with a degree of freedom in it: the
 payload can turn on the bolt, the beam's tip can turn under it, and a spring between the two is what a
-real joint is. The model puts the payload's rotary inertia on a degree of freedom of its own and ties
-it to the beam's tip slope through that spring, so a rigid spring has to give the published number -
-86.37 Hz - or the model is wrong.
+real joint is. The model puts the payload's centre of mass on a degree of freedom of its own and ties
+it to the beam's tip slope through that spring, so a rigid spring has to give the offset table's own
+number - 67.24 Hz - or the model is wrong.
 
 <!-- bolt:start -->
 | bolt-joint stiffness | over the beam's own 4EI/L | first mode | against a rigid joint | second mode |
 | ---: | ---: | ---: | ---: | ---: |
-| 10 N m/rad | 0.002 | 15.85 Hz | -81.7% | 96.1 Hz |
-| 30 N m/rad | 0.006 | 27.21 Hz | -68.5% | 96.7 Hz |
-| 100 N m/rad | 0.021 | 47.91 Hz | -44.5% | 99.4 Hz |
-| 300 N m/rad | 0.063 | 71.72 Hz | -17.0% | 112.3 Hz |
-| 1000 N m/rad | 0.210 | 83.25 Hz | -3.6% | 163.5 Hz |
-| 3000 N m/rad | 0.629 | 85.46 Hz | -1.0% | 231.1 Hz |
-| 10000 N m/rad | 2.097 | 86.11 Hz | -0.3% | 290.0 Hz |
-| 100000 N m/rad | 20.968 | 86.34 Hz | -0.0% | 327.4 Hz |
+| 10 N m/rad | 0.002 | 15.55 Hz | -76.9% | 160.0 Hz |
+| 30 N m/rad | 0.006 | 25.77 Hz | -61.7% | 166.2 Hz |
+| 100 N m/rad | 0.021 | 41.11 Hz | -38.8% | 186.3 Hz |
+| 300 N m/rad | 0.063 | 54.35 Hz | -19.2% | 231.0 Hz |
+| 1000 N m/rad | 0.210 | 62.63 Hz | -6.9% | 311.3 Hz |
+| 3000 N m/rad | 0.629 | 65.61 Hz | -2.4% | 381.1 Hz |
+| 10000 N m/rad | 2.097 | 66.74 Hz | -0.7% | 423.1 Hz |
+| 100000 N m/rad | 20.968 | 67.19 Hz | -0.1% | 443.5 Hz |
 
-A rigid joint gives 86.37 Hz, which is the offset table's own number.
+A rigid joint gives 67.24 Hz, which is the offset table's own number.
 <!-- bolt:end -->
 
 The answer is that the assumption holds for a joint that is bolted and fails for one that is merely
@@ -1144,15 +1149,18 @@ all.
   a necessity.
 - **The tip mass is a point mass with no rotary inertia.** The offset that would give it rotary inertia is in the element model now
   (`tip_offset_m`), and the section above prices it: a 0.1 kg payload whose centre of mass
-  sits 100 mm off the axis takes the first mode from 95.82 Hz to 86.37 Hz, 9.9%, while at
-  10 mm it is worth 0.1%. So the assumption is fine for a payload bolted to the face and
+  sits 100 mm off the axis takes the first mode from 95.82 Hz to 67.24 Hz, 29.8%, while at
+  10 mm it is worth 3.6%. Those are larger than the 9.9% and 0.1% this list carried before
+  25 December, because the element block dropped the translation-rotation coupling and kept
+  only the rotary inertia; with the whole 2x2 in, the coupling is three times the rotary term
+  at the tip, and the bolt table's rigid limit moved with it, 86.37 Hz to 67.24. So the assumption is fine for a payload bolted to the face and
   wrong for one standing on a bracket.
 `tip_mass` adds a mass at the free end and
   nothing else: no offset of the payload's centre of mass above or below the neutral axis, no
   rotational inertia about its own centre. The bolt compliance is priced in the section above: a
-  rotational spring between the payload's own rotation and the beam's tip slope, which reproduces
-  86.37 Hz at a rigid spring and costs 0.3% at a joint twice the beam's own 4EI/L, 3.6% at a fifth of
-  it and 17% at a sixteenth. The payload's rotation becomes the first mode below that, so the model is
+  rotational spring between the payload's centre of mass and the beam's tip slope, which reproduces
+  67.24 Hz at a rigid spring and costs 0.7% at 10 kN m/rad, 6.9% at 1 kN m/rad and 38.8% at
+  100 N m/rad. The payload's rotation becomes the first mode below that, so the model is
   for a bolted joint and not for a soft one. A real motor
   hangs off the end with all three, and each of them moves the mode again. A payload can also sit on any
   node along the span (`payload`), and it is still one lumped mass: no rotary inertia, no offset of
