@@ -153,7 +153,15 @@ def _same_to_the_printed_digits(a, b):
             last = m.end()
         out.append(text[last:])
         return out
-    pa, pb = pieces(a), pieces(b)
+    def flat(text):
+        # the prose in these blocks is wrapped by textwrap at a fixed width, so a number that prints
+        # one digit longer re-wraps a paragraph and moves a line break. Whitespace is collapsed before
+        # the comparison for that reason: a line break is not a claim.
+        return _re.sub(r"\s+", " ", text).strip()
+
+    pa, pb = [flat(x) for x in pieces(a)], [flat(x) for x in pieces(b)]
+    pa = [x for x in pa if x]
+    pb = [x for x in pb if x]
     if len(pa) != len(pb):
         return False
     for x, y in zip(pa, pb):
