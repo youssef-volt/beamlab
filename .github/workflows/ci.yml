@@ -17,6 +17,7 @@ jobs:
         run: |
           mkdir -p /tmp/committed
           cp results/*.json /tmp/committed/
+          cp docs/index.html /tmp/committed-index.html
           rm -rf results/*.json results/*.png docs/*.png figures
           python3 -m beamlab verify --json
           python3 -m beamlab bracket --json
@@ -32,9 +33,11 @@ jobs:
           python3 -m beamlab mechanism
           python3 tools/make_figures.py
           python3 tools/make_page.py
-          # the README and the page are text: those come back byte for byte on any machine
-          git status --short -- README.md docs/index.html
-          test -z "$(git status --short -- README.md docs/index.html)"
+          # the README is text and comes back byte for byte on any machine
+          git status --short -- README.md
+          test -z "$(git status --short -- README.md)"
+          # the page carries the results numbers, so it is compared number by number too
+          python tools/check_page.py /tmp/committed-index.html docs/index.html --rtol 1e-9
           # the results files are floating point and this runner is not the machine they were written
           # on, so they are compared number by number and the largest difference is printed
           for f in /tmp/committed/*.json; do
