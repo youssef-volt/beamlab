@@ -1365,7 +1365,13 @@ python3 tests/test_beamlab.py     # 178 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
-generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
+generator above, and require `git status` empty.
+
+The workflow in `.github/workflows/ci.yml` runs that list and the 178 checks on every push. The README
+has to come back byte for byte; the page and the results files carry floating point and are compared
+number by number at a relative 1e-9 by `tools/check_page.py` and `tools/check_committed.py`, which
+print the largest difference they found, because a runner is not the machine the files were written
+on. The badge above is that run. Nothing here is cached, so that re-simulates
 every number rather than replaying a saved file. The `--json` flag is what writes a results file for the sections that take it, and the tip-offset
 table needs its own invocation: without those three lines this list left `results/pointload.json`,
 `results/snap.json` and `results/tip_offset.json` behind, which is how they were found.
