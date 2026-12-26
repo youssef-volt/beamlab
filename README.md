@@ -1163,9 +1163,10 @@ same H = 0.100 row runs from 0.14 to 0.33 spans across a 30% change in load.
   stiffer than a uniform beam of the same mass. `material_elements` threads a modulus and a density
   through as well, checked against the same closed form to 4e-10, so a steel root on an aluminium tip
   is a beam this package can solve - and it shows that the composite loses to the same mass spent on
-  thicker aluminium, 163.25 Hz against 204.22 Hz at half steel. What is missing is a layered element:
-  the joint has to fall on a node, and a beam bonded along its length is a section this package
-  now takes (`section.layered`, any number of layers about their own neutral axis), and the section
+  thicker aluminium, 163.25 Hz against 204.22 Hz at half steel. The layered element is in
+  (`section.layered`, any number of layers about their own neutral axis), so a beam bonded along
+  its length is a section this package takes; what is still missing is a joint that does not fall
+  on a node, since the element is assembled node by node. The section
   above prices where the steel sits in it: the same steel split across two faces instead of one is
   1.33 to 1.66 times the bending stiffness at the same mass. Aluminium, steel and titanium are the three materials carried; anything else is a dict
   with `E_pa` and `density_kg_m3`.
