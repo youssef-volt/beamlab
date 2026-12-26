@@ -123,12 +123,12 @@ def command_block(cmd):
 
 import re as _re
 
-_NUMBER = _re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
+_NUMBER = _re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
 def _last_place(token):
     """The value of one unit in the last digit a printed number carries."""
-    m = _re.fullmatch(r"-?(\d+)(?:\.(\d+))?(?:[eE]([-+]?\d+))?", token)
+    m = _re.fullmatch(r"[-+]?(\d+)(?:\.(\d+))?(?:[eE]([-+]?\d+))?", token)
     frac = len(m.group(2) or "")
     exp = int(m.group(3) or 0)
     return 10.0 ** (exp - frac)
