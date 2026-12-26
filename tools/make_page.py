@@ -24,6 +24,7 @@ SECTIONS = [
     ("mesh-timo", "Where the element's residual stops falling"),
     ("rotary", "Rotary inertia, mode by mode"),
     ("rayleigh", "Damping, which the frequency problem does not have"),
+    ("hardening", "Strain hardening, which removes the mechanism and breaks the geometry"),
     ("bolt", "The joint the payload hangs on"),
     ("taper", "A tapered bracket"),
     ("elastica", "Past small deflection, where the element model stops"),

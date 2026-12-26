@@ -817,9 +817,48 @@ check("the README quotes the mechanism table and the paragraph that reads it",
           os.path.abspath(__file__))), "README.md")).read())
 
 
+#: strain hardening past the hinge, which the Limits used to say was outside the model
+_mat = section.MATERIALS["aluminium"]
+_sec = section.rectangle(0.030, 0.012, _mat["density_kg_m3"])
+_probe = beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], 1000.0, 0.01)
+_EI = _mat["E_pa"] * _sec["I_m4"]
+check("a hardening ratio of one gives the elastic answer at every load, which is the control",
+      all(abs(beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], f * 1000.0,
+                                           1.0)["tip_m"]
+              - beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], f * 1000.0,
+                                              1.0)["elastic_tip_m"]) < 1e-15
+          for f in (0.5, 0.9, 1.0, 1.2, 2.0)))
+_yield = beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"],
+                                       _probe["p_yield_n"], 0.01)
+check("at first yield the plastic term vanishes and the curve is continuous",
+      abs(_yield["tip_m"] - _yield["elastic_tip_m"]) < 1e-12, _yield)
+check("the plastic term is exactly (1/H - 1) times one bracket, so its ratio is the ratio of those",
+      abs((beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], 1100.0,
+                                         0.01)["plastic_tip_m"]
+           / beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], 1100.0,
+                                          0.02)["plastic_tip_m"]) - (1.0 / 0.01 - 1.0) / (1.0 / 0.02 - 1.0))
+      < 1e-9)
+check("a softer hardening is a larger tip at the same load, monotonically",
+      all(beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], 1100.0, h1)["tip_m"]
+          > beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], 1100.0, h2)["tip_m"]
+          for h1, h2 in ((0.005, 0.01), (0.01, 0.05), (0.05, 0.1))))
+_far = 1.0e5
+_tip_far = beam.hardening_tip_deflection(_sec, 0.25, _mat["yield_pa"], _mat["E_pa"], _far, 0.01)
+check("far past the hinge the tangent is H times the elastic stiffness, which the bracket predicts",
+      abs(_tip_far["tip_m"] / _far - 0.25 ** 3 / (3.0 * _EI * 0.01)) < 0.02 * 0.25 ** 3 / (3.0 * _EI * 0.01),
+      (_tip_far["tip_m"] / _far, 0.25 ** 3 / (3.0 * _EI * 0.01)))
+check("the README quotes the hardening table, row for row",
+      all(ln in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "README.md"), encoding="utf-8").read()
+          for ln in beam.hardening_markdown(beam.hardening_rows()).splitlines() if ln.startswith("|")))
+
+#: the count guard is the last thing in the file on purpose: above the last check it counts only
+#: what has already run and passes while the rest goes unexamined, which is what it did until 26
+#: December, anchored at check 172.
 total = ran[0] + 1  # the count check itself, computed where every other check has run
 check("the README states the number of checks this file actually runs",
       stated is not None and int(stated.group(1)) == total,
       "readme says %s, this run counts %d" % (stated.group(1) if stated else "nothing", total))
+
 
 print("all %d checks passed" % ran[0])

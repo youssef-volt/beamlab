@@ -727,6 +727,19 @@ def build_parser():
     ph.add_argument("--json", action="store_true")
     ph.set_defaults(func=cmd_posthinge)
 
+    hd = sub.add_parser("hardening", help="strain hardening, which removes the mechanism and breaks the geometry")
+    hd.add_argument("--width", type=float, default=0.030)
+    hd.add_argument("--depth", type=float, default=0.012, help="depth, m")
+    hd.add_argument("--length", type=float, default=0.25)
+    hd.add_argument("--material", default="aluminium")
+    hd.add_argument("--fractions", type=float, nargs="+", default=list(beam.HARDENING_FRACTIONS),
+                    help="load as a fraction of the perfectly plastic collapse load")
+    hd.add_argument("--ratios", type=float, nargs="+", default=list(beam.HARDENING_RATIOS),
+                    help="the slope past yield over the elastic modulus")
+    hd.add_argument("--out", default="results")
+    hd.add_argument("--json", action="store_true")
+    hd.set_defaults(func=cmd_hardening)
+
     el = sub.add_parser("elastica", help="a cantilever past small deflection, solved without the assumption")
     el.add_argument("--length", type=float, default=0.25)
     el.add_argument("--EI", type=float, default=70.0, help="bending stiffness, N m2")
@@ -801,6 +814,23 @@ def cmd_mechanism(args):
         print(json.dumps(rows, indent=1))
         return rows
     print(beam.mechanism_markdown(rows, length_m=args.length))
+    return rows
+
+
+def cmd_hardening(args):
+    """Strain hardening past the hinge: the deflection it allows, and what that does to the model."""
+    rows = beam.hardening_rows(width_m=args.width, depth_m=args.depth, length_m=args.length,
+                               fractions=tuple(args.fractions), ratios=tuple(args.ratios),
+                               material_name=args.material)
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        with open(os.path.join(args.out, "hardening.json"), "w") as fh:
+            json.dump({"rows": rows, "width_m": args.width, "depth_m": args.depth,
+                       "length_m": args.length, "material": args.material}, fh, indent=1)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return rows
+    print(beam.hardening_markdown(rows, length_m=args.length))
     return rows
 
 

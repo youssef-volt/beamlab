@@ -1068,6 +1068,67 @@ all.
 <!-- mechanism:end -->
 ```
 
+## Strain hardening, which removes the mechanism and breaks the geometry
+
+The Limits say strain hardening is outside the model, and the section before this one stops at the
+collapse load because without it the deflection is not a number there. With a bilinear
+moment-curvature law there is no collapse load at all for a determinate beam: the moment field is
+`P (L - x)` whatever the section does, so every section can carry more, and the curvature past yield
+is `My / EI + (M - My) / (H EI)`. Integrating that against its own lever arm is exact, and it comes
+out as one bracket:
+
+    d_plastic = (1/H - 1) / EI * (P L^3 / 3 - My L^2 / 2 + My^3 / (6 P^2))
+
+Two controls and neither is fitted: at `H = 1` the bracket is multiplied by zero and the answer is
+the elastic one at every load, and at `P = My / L` the bracket itself vanishes, so first yield joins
+the elastic line exactly.
+
+```bash
+python3 -m beamlab hardening
+```
+```
+<!-- hardening:start -->
+| load / collapse load | hardening, H | load (N) | tip, elastic model (mm) | tip with hardening (mm) | over the elastic model | tip / span |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.90 | 0.005 | 1073.1 | 18.750 | 362.435 | 1833.0% | 1.45 |
+| 1.00 | 0.005 | 1192.3 | 20.833 | 635.031 | 2948.1% | 2.54 |
+| 1.10 | 0.005 | 1311.6 | 22.917 | 945.101 | 4024.1% | 3.78 |
+| 1.20 | 0.005 | 1430.8 | 25.000 | 1280.693 | 5022.8% | 5.12 |
+| 0.90 | 0.010 | 1073.1 | 18.750 | 189.729 | 911.9% | 0.76 |
+| 1.00 | 0.010 | 1192.3 | 20.833 | 326.389 | 1466.7% | 1.31 |
+| 1.10 | 0.010 | 1311.6 | 22.917 | 481.692 | 2001.9% | 1.93 |
+| 1.20 | 0.010 | 1430.8 | 25.000 | 649.691 | 2498.8% | 2.60 |
+| 0.90 | 0.050 | 1073.1 | 18.750 | 51.564 | 175.0% | 0.21 |
+| 1.00 | 0.050 | 1192.3 | 20.833 | 79.475 | 281.5% | 0.32 |
+| 1.10 | 0.050 | 1311.6 | 22.917 | 110.964 | 384.2% | 0.44 |
+| 1.20 | 0.050 | 1430.8 | 25.000 | 144.890 | 479.6% | 0.58 |
+| 0.90 | 0.100 | 1073.1 | 18.750 | 34.294 | 82.9% | 0.14 |
+| 1.00 | 0.100 | 1192.3 | 20.833 | 48.611 | 133.3% | 0.19 |
+| 1.10 | 0.100 | 1311.6 | 22.917 | 64.624 | 182.0% | 0.26 |
+| 1.20 | 0.100 | 1430.8 | 25.000 | 81.790 | 227.2% | 0.33 |
+
+first yield 794.9 N, perfectly plastic collapse 1192.3 N
+
+Two things follow, and the second is the one that matters. The first is that hardening
+removes the mechanism rather than postponing it: for a determinate cantilever the moment
+field is `P (L - x)` whatever the section does, so a section with any slope past yield can
+always carry more, and there is no collapse load at all - the load-deflection curve simply
+continues, with a tangent `H` times the elastic stiffness once the plastic term dominates.
+The second is that this does not extend the useful range of the model by a single row. At
+the collapse load the tip is 635 mm at H = 0.005 and 49 mm at H = 0.100, on a 250 mm
+cantilever: 2.5 and 0.2 spans, where the small-deflection assumption the whole table rests
+on has been gone for a long time. Even at 0.9 of the collapse load the softest row is 1.4
+spans.
+
+So the honest reading is that the model ends at the hinge not because the mechanism is the
+next thing that happens but because the geometry changes first: a bracket that has yielded
+that far has swung, and `elastica_tip` is the tool past that point rather than this table.
+What the table is good for is the other direction - it shows that the load fraction, not the
+hardening ratio, is what decides whether the answer is inside the assumptions, since the
+same H = 0.100 row runs from 0.14 to 0.33 spans across a 30% change in load.
+<!-- hardening:end -->
+```
+
 ## Limits
 
 - **Both halves of Timoshenko are in, and so is the shear-flexible element, with its own mass.** The
@@ -1130,9 +1191,13 @@ all.
   first hinge is the mechanism, which is the cantilever and the simply supported beam, and for a
   propped or a fixed-ended beam the collapse load is 2.19 or 2.00 times first yield rather than
   1.50 - so `plastic_collapse_load_n` understates those by 31% and 25%, which is the safe side and
-  still not the collapse load. What is still outside the model is the strain hardening that would
-  carry the section past the mechanism, and the table is small-deflection, so its 30% is a lower
-  bound rather than the error. One whose deflection is large
+  still not the collapse load. Strain hardening is in now (`hardening_tip_deflection`, the section below): with a bilinear
+  moment-curvature law a determinate cantilever has no collapse load at all, because the moment
+  field is `P (L - x)` and every section can carry more, and the deflection past yield is one
+  closed-form bracket that vanishes exactly at first yield. What the table shows is that it does
+  not extend the useful range by a row: at the plastic collapse load the tip is 2.5 spans at
+  0.5% hardening and 0.2 spans at 10%, so the geometry has failed long before the hardening
+  matters, and `elastica_tip` is the tool past that point rather than this.  One whose deflection is large
   enough to change its own geometry is outside the element model but not the beam: `elastica_tip`
   solves it without the small-deflection assumption (the section above), and the linear answer is
   optimistic about the drop rather than conservative - 2.8% out at `P L^2 / EI` of 0.5, 10.5% at 1,
@@ -1291,7 +1356,7 @@ python3 tools/make_figures.py
 python3 tools/make_page.py
 
 # 5. tests, no pytest needed
-python3 tests/test_beamlab.py     # 172 checks
+python3 tests/test_beamlab.py     # 178 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the

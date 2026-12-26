@@ -2103,6 +2103,127 @@ def post_hinge_tip_deflection(section, length_m: float, yield_pa: float, E_pa: f
 POST_HINGE_FRACTIONS = (0.5, 0.8, 0.9, 0.95, 0.99, 0.999)
 
 
+#: the hardening ratios the table sweeps: the slope past yield over the elastic modulus
+HARDENING_RATIOS = (0.005, 0.01, 0.05, 0.1)
+#: the loads, as fractions of the perfectly plastic collapse load
+HARDENING_FRACTIONS = (0.9, 1.0, 1.1, 1.2)
+
+
+def hardening_tip_deflection(section, length_m: float, yield_pa: float, E_pa: float,
+                             load_n: float, hardening: float,
+                             shape_factor: float = RECTANGLE_SHAPE_FACTOR) -> dict:
+    """The tip of a cantilever with a bilinear moment-curvature law, in closed form.
+
+    The Limits say strain hardening is outside the model, and without it the determinate cantilever
+    stops at ``Mp / L``: the plastic zone has grown to the root and the deflection is not a number.
+    Give the section a slope ``H E`` past yield and there is no mechanism at all, because the moment
+    field is determinate and every section can carry more. The curvature past ``My`` is
+
+        kappa = My / EI + (M - My) / (H EI)
+
+    and the tip is that integrated against its own lever arm, ``int kappa(x) (L - x) dx``. The extra
+    term is an integral of a cubic and comes out exact:
+
+        d_plastic = (1/H - 1) / EI * (P L^3 / 3 - My L^2 / 2 + My^3 / (6 P^2))
+
+    Two controls, and neither is fitted. At ``H = 1`` the bracket is multiplied by zero and the answer
+    is the elastic one at every load. At ``P = My / L`` the bracket itself vanishes - ``My L^2 / 3 -
+    My L^2 / 2 + My L^2 / 6`` - so first yield is continuous with the elastic line, which is the only
+    thing the two halves of the curve have to agree on. Past the collapse load the deflection keeps
+    growing and its tangent is ``H`` times the elastic stiffness, because the plastic term dominates
+    the elastic one.
+    """
+    if hardening <= 0.0:
+        raise ValueError("a hardening ratio has to be positive; zero is the perfectly plastic model")
+    if load_n <= 0.0:
+        raise ValueError("the load has to be positive")
+    EI = E_pa * section["I_m4"]
+    My = yield_pa * section["section_modulus_m3"]
+    p_yield = My / length_m
+    p_collapse = shape_factor * p_yield
+    elastic = load_n * length_m ** 3 / (3.0 * EI)
+    if load_n <= p_yield:
+        return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic,
+                "plastic_tip_m": 0.0, "p_yield_n": p_yield, "p_collapse_n": p_collapse}
+    bracket = (load_n * length_m ** 3 / 3.0 - My * length_m ** 2 / 2.0
+               + My ** 3 / (6.0 * load_n ** 2))
+    plastic = (1.0 / hardening - 1.0) / EI * bracket
+    return {"load_n": load_n, "elastic_tip_m": elastic, "tip_m": elastic + plastic,
+            "plastic_tip_m": plastic, "p_yield_n": p_yield, "p_collapse_n": p_collapse}
+
+
+def hardening_rows(width_m: float = 0.030, depth_m: float = 0.012, length_m: float = 0.25,
+                   fractions=HARDENING_FRACTIONS, ratios=HARDENING_RATIOS,
+                   material_name: str = "aluminium") -> list:
+    """What strain hardening buys, at the loads where the perfectly plastic model has no answer."""
+    from . import section as section_mod
+    material = section_mod.MATERIALS[material_name]
+    sec = section_mod.rectangle(width_m, depth_m, material["density_kg_m3"])
+    probe = hardening_tip_deflection(sec, length_m, material["yield_pa"], material["E_pa"],
+                                     1.0, 0.01)
+    rows = []
+    for hardening in ratios:
+        for fraction in fractions:
+            load = fraction * probe["p_collapse_n"]
+            out = hardening_tip_deflection(sec, length_m, material["yield_pa"], material["E_pa"],
+                                           load, hardening)
+            rows.append({"fraction": fraction, "hardening": hardening, "load_n": load,
+                         "elastic_tip_mm": 1000.0 * out["elastic_tip_m"],
+                         "tip_mm": 1000.0 * out["tip_m"],
+                         "ratio": out["tip_m"] / out["elastic_tip_m"],
+                         "p_yield_n": out["p_yield_n"], "p_collapse_n": out["p_collapse_n"]})
+    return rows
+
+
+def hardening_markdown(rows, length_m: float = 0.25) -> str:
+    out = ["| load / collapse load | hardening, H | load (N) | tip, elastic model (mm) "
+           "| tip with hardening (mm) | over the elastic model | tip / span |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.2f | %.3f | %.1f | %.3f | %.3f | %.1f%% | %.2f |"
+                   % (r["fraction"], r["hardening"], r["load_n"], r["elastic_tip_mm"],
+                      r["tip_mm"], 100.0 * (r["ratio"] - 1.0), r["tip_mm"] / (1000.0 * length_m)))
+    out.append("")
+    out.append("first yield %.1f N, perfectly plastic collapse %.1f N"
+               % (rows[0]["p_yield_n"], rows[0]["p_collapse_n"]))
+    out.append("")
+    import textwrap
+    softest = min(rows, key=lambda r: (r["hardening"], r["fraction"]))
+    stiffest = max(rows, key=lambda r: (r["hardening"], -r["fraction"]))
+    at_collapse = [r for r in rows if abs(r["fraction"] - 1.0) < 1e-12]
+    out.append(textwrap.fill(
+        "Two things follow, and the second is the one that matters. The first is that hardening "
+        "removes the mechanism rather than postponing it: for a determinate cantilever the moment "
+        "field is `P (L - x)` whatever the section does, so a section with any slope past yield can "
+        "always carry more, and there is no collapse load at all - the load-deflection curve simply "
+        "continues, with a tangent `H` times the elastic stiffness once the plastic term dominates. "
+        "The second is that this does not extend the useful range of the model by a single row. At "
+        "the collapse load the tip is %.0f mm at H = %.3f and %.0f mm at H = %.3f, on a %.0f mm "
+        "cantilever: %.1f and %.1f spans, where the small-deflection assumption the whole table rests "
+        "on has been gone for a long time. Even at 0.9 of the collapse load the softest row is %.1f "
+        "spans."
+        % ([r for r in at_collapse if r["hardening"] == min(x["hardening"] for x in at_collapse)][0]["tip_mm"],
+           min(r["hardening"] for r in at_collapse),
+           [r for r in at_collapse if r["hardening"] == max(x["hardening"] for x in at_collapse)][0]["tip_mm"],
+           max(r["hardening"] for r in at_collapse), 1000.0 * length_m,
+           [r for r in at_collapse if r["hardening"] == min(x["hardening"] for x in at_collapse)][0]["tip_mm"] / (1000.0 * length_m),
+           [r for r in at_collapse if r["hardening"] == max(x["hardening"] for x in at_collapse)][0]["tip_mm"] / (1000.0 * length_m),
+           softest["tip_mm"] / (1000.0 * length_m)), width=92))
+    out.append("")
+    out.append(textwrap.fill(
+        "So the honest reading is that the model ends at the hinge not because the mechanism is the "
+        "next thing that happens but because the geometry changes first: a bracket that has yielded "
+        "that far has swung, and `elastica_tip` is the tool past that point rather than this table. "
+        "What the table is good for is the other direction - it shows that the load fraction, not the "
+        "hardening ratio, is what decides whether the answer is inside the assumptions, since the "
+        "same H = %.3f row runs from %.2f to %.2f spans across a 30%% change in load."
+        % (stiffest["hardening"],
+           min(r["tip_mm"] for r in rows if r["hardening"] == stiffest["hardening"]) / (1000.0 * length_m),
+           max(r["tip_mm"] for r in rows if r["hardening"] == stiffest["hardening"]) / (1000.0 * length_m)),
+        width=92))
+    return "\n".join(out)
+
+
 def post_hinge_rows(width_m: float = 0.030, depth_m: float = 0.012, length_m: float = 0.25,
                     fractions=POST_HINGE_FRACTIONS, material_name: str = "aluminium",
                     samples: int = 4000):

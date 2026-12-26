@@ -1,0 +1,168 @@
+{
+ "rows": [
+  {
+   "fraction": 0.9,
+   "hardening": 0.005,
+   "load_n": 1073.088,
+   "elastic_tip_mm": 18.75,
+   "tip_mm": 362.4352232891326,
+   "ratio": 19.329878575420405,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.0,
+   "hardening": 0.005,
+   "load_n": 1192.32,
+   "elastic_tip_mm": 20.833333333333332,
+   "tip_mm": 635.0308641975311,
+   "ratio": 30.48148148148149,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.1,
+   "hardening": 0.005,
+   "load_n": 1311.5520000000001,
+   "elastic_tip_mm": 22.916666666666668,
+   "tip_mm": 945.1012651770229,
+   "ratio": 41.240782480451905,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.2,
+   "hardening": 0.005,
+   "load_n": 1430.7839999999999,
+   "elastic_tip_mm": 24.999999999999996,
+   "tip_mm": 1280.6927297668033,
+   "ratio": 51.22770919067214,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 0.9,
+   "hardening": 0.01,
+   "load_n": 1073.088,
+   "elastic_tip_mm": 18.75,
+   "tip_mm": 189.72908093278454,
+   "ratio": 10.118884316415176,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.0,
+   "hardening": 0.01,
+   "load_n": 1192.32,
+   "elastic_tip_mm": 20.833333333333332,
+   "tip_mm": 326.38888888888897,
+   "ratio": 15.66666666666667,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.1,
+   "hardening": 0.01,
+   "load_n": 1311.5520000000001,
+   "elastic_tip_mm": 22.916666666666668,
+   "tip_mm": 481.6919191919192,
+   "ratio": 21.019283746556475,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.2,
+   "hardening": 0.01,
+   "load_n": 1430.7839999999999,
+   "elastic_tip_mm": 24.999999999999996,
+   "tip_mm": 649.6913580246911,
+   "ratio": 25.987654320987648,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 0.9,
+   "hardening": 0.05,
+   "load_n": 1073.088,
+   "elastic_tip_mm": 18.75,
+   "tip_mm": 51.56416704770613,
+   "ratio": 2.7500889092109935,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.0,
+   "hardening": 0.05,
+   "load_n": 1192.32,
+   "elastic_tip_mm": 20.833333333333332,
+   "tip_mm": 79.47530864197533,
+   "ratio": 3.8148148148148158,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.1,
+   "hardening": 0.05,
+   "load_n": 1311.5520000000001,
+   "elastic_tip_mm": 22.916666666666668,
+   "tip_mm": 110.96444240383636,
+   "ratio": 4.842084759440132,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.2,
+   "hardening": 0.05,
+   "load_n": 1430.7839999999999,
+   "elastic_tip_mm": 24.999999999999996,
+   "tip_mm": 144.89026063100133,
+   "ratio": 5.795610425240054,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 0.9,
+   "hardening": 0.1,
+   "load_n": 1073.088,
+   "elastic_tip_mm": 18.75,
+   "tip_mm": 34.293552812071326,
+   "ratio": 1.8289894833104707,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.0,
+   "hardening": 0.1,
+   "load_n": 1192.32,
+   "elastic_tip_mm": 20.833333333333332,
+   "tip_mm": 48.61111111111112,
+   "ratio": 2.333333333333334,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.1,
+   "hardening": 0.1,
+   "load_n": 1311.5520000000001,
+   "elastic_tip_mm": 22.916666666666668,
+   "tip_mm": 64.623507805326,
+   "ratio": 2.819934886050589,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  },
+  {
+   "fraction": 1.2,
+   "hardening": 0.1,
+   "load_n": 1430.7839999999999,
+   "elastic_tip_mm": 24.999999999999996,
+   "tip_mm": 81.7901234567901,
+   "ratio": 3.2716049382716044,
+   "p_yield_n": 794.88,
+   "p_collapse_n": 1192.32
+  }
+ ],
+ "width_m": 0.03,
+ "depth_m": 0.012,
+ "length_m": 0.25,
+ "material": "aluminium"
+}
