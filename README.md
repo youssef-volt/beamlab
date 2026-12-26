@@ -47,10 +47,10 @@ python3 -m beamlab verify
 ```
 | mode | finite element | closed form | difference |
 | --- | --- | --- | --- |
-| tip deflection, 50 N | 2.358847e-02 m | 2.358847e-02 m | -3.8e-13 |
-| mode 1 | 52.26 Hz | 52.26 Hz | +0.000% |
-| mode 2 | 327.53 Hz | 327.53 Hz | +0.000% |
-| mode 3 | 917.10 Hz | 917.10 Hz | +0.000% |
+| tip deflection, 50 N | 2.358847e-02 m | 2.358847e-02 m | - |
+| mode 1 | 52.26 Hz | 52.26 Hz | 0.000% |
+| mode 2 | 327.53 Hz | 327.53 Hz | 0.000% |
+| mode 3 | 917.10 Hz | 917.10 Hz | 0.000% |
 
 | elements | first mode | closed form | error | observed order |
 | --- | --- | --- | --- | --- |
@@ -58,8 +58,8 @@ python3 -m beamlab verify
 | 4 | 52.2657 Hz | 52.2640 Hz | 3.27e-03% | 3.89 |
 | 8 | 52.2641 Hz | 52.2640 Hz | 2.08e-04% | 3.97 |
 | 16 | 52.2640 Hz | 52.2640 Hz | 1.31e-05% | 3.99 |
-| 32 | 52.2640 Hz | 52.2640 Hz | 7.53e-07% | - |
-| 64 | 52.2640 Hz | 52.2640 Hz | 1.15e-06% | - |
+| 32 | 52.2640 Hz | 52.2640 Hz | <1e-05% | - |
+| 64 | 52.2640 Hz | 52.2640 Hz | <1e-05% | - |
 
 The tip deflection is the closed form to round-off on every mesh, because the exact solution
 of a uniform beam under a nodal load is a cubic and a cubic Hermite element contains every

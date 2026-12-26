@@ -19,11 +19,19 @@ def cmd_verify(args):
     exact_freqs = beam.exact_frequencies(args.length, EI, sec["mass_per_m"], args.support, 3)
     print("| mode | finite element | closed form | difference |")
     print("| --- | --- | --- | --- |")
-    print("| tip deflection, %.0f N | %.6e m | %.6e m | %.1e |"
+    # the difference column is round-off on every mesh, and round-off is where two machines disagree
+    # in the last digits: printing "-" below a picometre keeps the table a statement about the element
+    # rather than about the machine that ran it
+    tip_gap = static["tip_deflection_m"] - exact_tip
+    print("| tip deflection, %.0f N | %.6e m | %.6e m | %s |"
           % (args.load, static["tip_deflection_m"], exact_tip,
-             static["tip_deflection_m"] - exact_tip))
+             "-" if abs(tip_gap) < 1e-12 else "%.1e" % tip_gap))
     for k, (f, x) in enumerate(zip(freqs, exact_freqs), start=1):
-        print("| mode %d | %.2f Hz | %.2f Hz | %+.3f%% |" % (k, f, x, 100.0 * (f - x) / x))
+        rel = 100.0 * (f - x) / x
+        # a signed zero is not a measurement: where the mode is the closed form to the three decimals
+        # printed here, the sign of that zero moved between machines
+        print("| mode %d | %.2f Hz | %.2f Hz | %s |"
+              % (k, f, x, "0.000%" if abs(rel) < 5e-4 else "%+.3f%%" % rel))
     print("")
     print("| elements | first mode | closed form | error | observed order |")
     print("| --- | --- | --- | --- | --- |")
@@ -31,9 +39,13 @@ def cmd_verify(args):
         # below the round-off floor the observed order is a ratio of two nearly equal errors and
         # means nothing - it moves between machines with the last digit of the error, which is what
         # made this table impossible to reproduce anywhere but here
-        order = "-" if r["order"] is None or r["error_pct"] < 1e-5 else "%.2f" % r["order"]
-        print("| %d | %.4f Hz | %.4f Hz | %.2e%% | %s |"
-              % (r["elements"], r["f1_hz"], r["exact_hz"], r["error_pct"], order))
+        below = r["error_pct"] < 1e-5
+        order = "-" if r["order"] is None or below else "%.2f" % r["order"]
+        # below the floor the error is round-off and moves in its last digits between machines, so it
+        # is printed as the floor rather than as a number that only this machine produced
+        shown = "<1e-05%" if below else "%.2e%%" % r["error_pct"]
+        print("| %d | %.4f Hz | %.4f Hz | %s | %s |"
+              % (r["elements"], r["f1_hz"], r["exact_hz"], shown, order))
     print("")
     print(textwrap.fill(
         "The tip deflection is the closed form to round-off on every mesh, because the exact "
