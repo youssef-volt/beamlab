@@ -28,7 +28,10 @@ def cmd_verify(args):
     print("| elements | first mode | closed form | error | observed order |")
     print("| --- | --- | --- | --- | --- |")
     for r in rows:
-        order = "-" if r["order"] is None else "%.2f" % r["order"]
+        # below the round-off floor the observed order is a ratio of two nearly equal errors and
+        # means nothing - it moves between machines with the last digit of the error, which is what
+        # made this table impossible to reproduce anywhere but here
+        order = "-" if r["order"] is None or r["error_pct"] < 1e-5 else "%.2f" % r["order"]
         print("| %d | %.4f Hz | %.4f Hz | %.2e%% | %s |"
               % (r["elements"], r["f1_hz"], r["exact_hz"], r["error_pct"], order))
     print("")

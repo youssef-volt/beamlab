@@ -58,8 +58,8 @@ python3 -m beamlab verify
 | 4 | 52.2657 Hz | 52.2640 Hz | 3.27e-03% | 3.89 |
 | 8 | 52.2641 Hz | 52.2640 Hz | 2.08e-04% | 3.97 |
 | 16 | 52.2640 Hz | 52.2640 Hz | 1.31e-05% | 3.99 |
-| 32 | 52.2640 Hz | 52.2640 Hz | 7.53e-07% | 4.12 |
-| 64 | 52.2640 Hz | 52.2640 Hz | 1.15e-06% | -0.61 |
+| 32 | 52.2640 Hz | 52.2640 Hz | 7.53e-07% | - |
+| 64 | 52.2640 Hz | 52.2640 Hz | 1.15e-06% | - |
 
 The tip deflection is the closed form to round-off on every mesh, because the exact solution
 of a uniform beam under a nodal load is a cubic and a cubic Hermite element contains every
