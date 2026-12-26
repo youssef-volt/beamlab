@@ -834,16 +834,19 @@ def payload_snap_sweep(length_m: float, EI: float, mass_per_m: float, payload_ma
     return rows
 
 
-def _signed_round_off(value, places):
+def _signed_round_off(value, places, floor=None):
     """A percentage at the printed precision, with the sign dropped when it prints as zero.
 
     The first column of the table below is a difference of two nearly equal frequencies, so it lands
-    on zero from either side: -0.0000% on one machine and +0.0000% on another is the same claim, and a
-    signed zero in a table is a statement about the arithmetic rather than about the beam.
+    on zero from either side: -0.0001% on one machine and +0.0001% on another is the same claim about
+    the beam, and a sign in a table at that size is a statement about the arithmetic. A floor prints
+    it as the bound it is.
     """
     text = "%.*f" % (places, value)
     if float(text) == 0.0:
         return "0.%s%%" % ("0" * places)
+    if floor is not None and abs(value) < floor:
+        return "<%.*f%%" % (places, floor)
     return "%+.*f%%" % (places, value)
 
 
@@ -852,7 +855,7 @@ def payload_snap_markdown(rows) -> str:
            "| ---: | ---: | ---: |"]
     for r in rows:
         out.append("| %d | %s | %s |" % (r["n_elements"],
-                                         _signed_round_off(r["control_worst_pct"], 4),
+                                         _signed_round_off(r["control_worst_pct"], 2, floor=0.01),
                                          _signed_round_off(r["snap_worst_pct"], 2)))
     return "\n".join(out)
 

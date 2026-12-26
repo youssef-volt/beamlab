@@ -227,16 +227,17 @@ python3 -m beamlab snap
 ```
 | mesh | worst gap, payload on a node | worst gap, payload at an element midpoint |
 | ---: | ---: | ---: |
-| 4 | -0.0026% | -18.88% |
-| 8 | -0.0002% | -9.92% |
-| 16 | 0.0000% | -5.12% |
-| 20 | 0.0000% | -4.12% |
-| 32 | 0.0000% | -2.59% |
-| 64 | -0.0001% | -1.31% |
+| 4 | 0.00% | -18.88% |
+| 8 | 0.00% | -9.92% |
+| 16 | 0.00% | -5.12% |
+| 20 | 0.00% | -4.12% |
+| 32 | 0.00% | -2.59% |
+| 64 | 0.00% | -1.31% |
 ```
 
-A payload on a node is converged to four figures at every mesh here, so when the node is under it the
-mesh is not the problem. Half an element off, it is: 18.9% at four elements, 4.1% at twenty, 1.3%
+A payload on a node is converged to below a hundredth of a per cent at every mesh here, which the first
+column prints as 0.00%: a column of signed zeroes would say something about the arithmetic rather than
+about the beam. When the node is under the payload the mesh is not the problem. Half an element off, it is: 18.9% at four elements, 4.1% at twenty, 1.3%
 at sixty-four. The error is first order in the element size - it halves when the mesh doubles, 18.88
 to 9.92 to 5.12 - which is the signature of a geometric error rather than a discretisation one: the
 payload is in the wrong place, not the beam. And it always raises the frequency, because the nearer
