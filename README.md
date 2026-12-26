@@ -15,6 +15,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="element" src="https://img.shields.io/badge/element-cubic%20Hermite-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/beamlab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 **A beam solver that is checked against the closed form, and a bracket trade that comes out of the check.**
@@ -1364,5 +1365,64 @@ python3 tests/test_beamlab.py     # 178 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
-generator above, and require `git status` empty.
+generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
+every number rather than replaying a saved file. The `--json` flag is what writes a results file for the sections that take it, and the tip-offset
+table needs its own invocation: without those three lines this list left `results/pointload.json`,
+`results/snap.json` and `results/tip_offset.json` behind, which is how they were found.
+
+
+Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write the `results/*.json` files and the
+PNG the solver draws; steps 4 and 4b read only those files.
+
+## Layout
+
+```
+beamlab/beam.py         element matrices, assembly, static solve, frequencies, convergence,
+                        and the per-element material path
+beamlab/section.py      rectangular and round sections, and the mass that comes with them
+beamlab/__main__.py     CLI: verify, bracket
+tests/test_beamlab.py   runs without pytest
+tools/make_figures.py   rebuilds every figure from the committed result files
+results/                the two result files and the two figures
+docs/hero.svg           the diagram at the top
+```
+
+## Damping, which the frequency problem does not have
+
+The Limits say the frequency problem is undamped, and that is a choice with a price worth printing.
+Rayleigh damping is the smallest model that damps both a low and a high mode - `C = alpha M + beta K`,
+giving a ratio `z = alpha / (2 w) + beta w / 2` - and two conditions fix its two constants. Two
+conditions, two constants: a pair fitted at two modes is a line in `1/w` and `w`, not a constant, so
+the mode you did not fit is the one that pays.
+
+```bash
+python3 -m beamlab rayleigh
+```
+```
+<!-- rayleigh:start -->
+| fitted at | mode | undamped | damping ratio | damped | shift |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| modes 1 and 2 | 1 | 156.79 Hz | 1.00% | 156.78 Hz | -0.0050% |
+| modes 1 and 2 | 2 | 982.60 Hz | 1.00% | 982.55 Hz | -0.0050% |
+| modes 1 and 2 | 3 | 2751.31 Hz | 2.46% | 2750.48 Hz | -0.0304% |
+| modes 1 and 2 | 4 | 5391.51 Hz | 4.76% | 5385.41 Hz | -0.1132% |
+| modes 1 and 4 | 1 | 156.79 Hz | 1.00% | 156.78 Hz | -0.0050% |
+| modes 1 and 4 | 2 | 982.60 Hz | 0.33% | 982.59 Hz | -0.0006% |
+| modes 1 and 4 | 3 | 2751.31 Hz | 0.55% | 2751.27 Hz | -0.0015% |
+| modes 1 and 4 | 4 | 5391.51 Hz | 1.00% | 5391.24 Hz | -0.0050% |
+<!-- rayleigh:end -->
+```
+
+Fit 1% of critical at modes 1 and 2 and mode 3 comes back at 2.46% and mode 4 at 4.76% - a factor of
+five on the number a fatigue or settling estimate would be using. Fit at modes 1 and 4 instead and the
+middle modes sit *below* the fit, at 0.33% and 0.55%, which is the same line seen from the other side.
+Neither is wrong: a Rayleigh pair is a two-point interpolation and there is no pair that gives a
+constant ratio across four modes. What the table says is that "1% damping" is a statement about a
+mode, not about a structure, and the mode has to be named.
+
+The second thing it says is how little damping costs the frequency. A percent of critical damping
+moves a mode by 0.005%, and the worst ratio in the table, 4.76%, moves mode 4 by 0.11%. So the
+undamped eigenproblem is the cheap assumption of the two: the damping is what the tables cannot say,
+and the frequencies the tables do report are safe to a hundredth of a percent at any damping a
+structure would actually have.
 
