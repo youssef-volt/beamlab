@@ -15,7 +15,6 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="element" src="https://img.shields.io/badge/element-cubic%20Hermite-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
-  <img alt="ci" src="https://github.com/youssef-volt/beamlab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 **A beam solver that is checked against the closed form, and a bracket trade that comes out of the check.**
