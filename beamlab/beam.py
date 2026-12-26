@@ -834,12 +834,26 @@ def payload_snap_sweep(length_m: float, EI: float, mass_per_m: float, payload_ma
     return rows
 
 
+def _signed_round_off(value, places):
+    """A percentage at the printed precision, with the sign dropped when it prints as zero.
+
+    The first column of the table below is a difference of two nearly equal frequencies, so it lands
+    on zero from either side: -0.0000% on one machine and +0.0000% on another is the same claim, and a
+    signed zero in a table is a statement about the arithmetic rather than about the beam.
+    """
+    text = "%.*f" % (places, value)
+    if float(text) == 0.0:
+        return "0.%s%%" % ("0" * places)
+    return "%+.*f%%" % (places, value)
+
+
 def payload_snap_markdown(rows) -> str:
     out = ["| mesh | worst gap, payload on a node | worst gap, payload at an element midpoint |",
            "| ---: | ---: | ---: |"]
     for r in rows:
-        out.append("| %d | %+.4f%% | %+.2f%% |" % (r["n_elements"], r["control_worst_pct"],
-                                                   r["snap_worst_pct"]))
+        out.append("| %d | %s | %s |" % (r["n_elements"],
+                                         _signed_round_off(r["control_worst_pct"], 4),
+                                         _signed_round_off(r["snap_worst_pct"], 2)))
     return "\n".join(out)
 
 

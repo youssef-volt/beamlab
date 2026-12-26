@@ -15,6 +15,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="element" src="https://img.shields.io/badge/element-cubic%20Hermite-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/beamlab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 **A beam solver that is checked against the closed form, and a bracket trade that comes out of the check.**
@@ -228,9 +229,9 @@ python3 -m beamlab snap
 | ---: | ---: | ---: |
 | 4 | -0.0026% | -18.88% |
 | 8 | -0.0002% | -9.92% |
-| 16 | -0.0000% | -5.12% |
-| 20 | -0.0000% | -4.12% |
-| 32 | -0.0000% | -2.59% |
+| 16 | 0.0000% | -5.12% |
+| 20 | 0.0000% | -4.12% |
+| 32 | 0.0000% | -2.59% |
 | 64 | -0.0001% | -1.31% |
 ```
 
@@ -1364,7 +1365,13 @@ python3 tests/test_beamlab.py     # 178 checks
 ```
 
 The check that these are the numbers the current code produces: clone the repository, run the
-generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
+generator above, and require `git status` empty.
+
+The workflow in `.github/workflows/ci.yml` runs that list and the 178 checks on every push, and requires
+this README back byte for byte, which is the claim: every number in it is what the model produces now.
+The page, the figures and the results files are floating point or drawn from it, and a runner is not
+the machine they were written on, so the job prints any last-digit difference there instead of failing
+on it. The badge above is that run. Nothing here is cached, so that re-simulates
 every number rather than replaying a saved file. The `--json` flag is what writes a results file for the sections that take it, and the tip-offset
 table needs its own invocation: without those three lines this list left `results/pointload.json`,
 `results/snap.json` and `results/tip_offset.json` behind, which is how they were found.
