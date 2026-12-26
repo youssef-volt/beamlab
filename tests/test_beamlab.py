@@ -200,6 +200,20 @@ def quoted_in_readme(markdown):
     return i == len(wanted)
 
 
+def where_not_quoted(markdown):
+    """The first line of `markdown` the README does not carry, and the closest line it does."""
+    wanted = [line for line in markdown.splitlines() if line.strip()]
+    i = 0
+    for line in readme.splitlines():
+        if i < len(wanted) and _same_to_the_printed_digits(wanted[i], line):
+            i += 1
+    if i == len(wanted):
+        return ""
+    import difflib
+    close = difflib.get_close_matches(wanted[i], readme.splitlines(), n=1, cutoff=0.0)
+    return "first missing line %r; closest in the README %r" % (wanted[i], close[0] if close else None)
+
+
 def _first_difference(produced, blocks):
     """Where the closest block in the README stops matching what the command printed."""
     flat = lambda t: _re.sub(r"\s+", " ", t).strip()
@@ -626,6 +640,8 @@ check("a snap always stiffens the beam, because the nearer node is towards the r
       all(r["snap_worst_pct"] < 0.0 for r in _snap), [r["snap_worst_pct"] for r in _snap])
 check("the README quotes the snap table the code produces",
       quoted_in_readme("\n".join(line for line in beam.payload_snap_markdown(_snap).splitlines()
+                                 if line.startswith("|"))),
+      where_not_quoted("\n".join(line for line in beam.payload_snap_markdown(_snap).splitlines()
                                  if line.startswith("|"))))
 
 # a point load that is not on a node: the exactness claim stops at the loaded element
