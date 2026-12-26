@@ -161,7 +161,11 @@ def _same_to_the_printed_digits(a, b):
             continue
         if _NUMBER.fullmatch(x) is None or _NUMBER.fullmatch(y) is None:
             return False
-        if abs(float(x) - float(y)) > 1.5 * max(_last_place(x), _last_place(y)):
+        # one unit in the coarser last printed place, plus an absolute floor at the value this
+        # table's own text calls round-off ("below 1e-5 per cent and the order breaks"): a convergence
+        # error that small is a difference of nearly equal numbers, and another machine lands
+        # somewhere else in the noise without any claim in the README changing
+        if abs(float(x) - float(y)) > 1.5 * max(_last_place(x), _last_place(y)) + 1e-5:
             return False
     return True
 
