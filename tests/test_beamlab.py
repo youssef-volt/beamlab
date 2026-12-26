@@ -178,6 +178,28 @@ def _same_to_the_printed_digits(a, b):
     return True
 
 
+_README_LINES = None
+
+
+def quoted_in_readme(markdown):
+    """True if every line of `markdown` appears in the README, in order, to the printed digits.
+
+    These checks ask whether the README quotes a table the code produces. Comparing the bytes made
+    that true only on the machine the README was written on: a printed number that differs in its last
+    digit on another machine failed a check about the model. The text of each line has to match
+    exactly; the numbers in it may differ as the block comparison above allows.
+    """
+    global _README_LINES
+    if _README_LINES is None:
+        _README_LINES = readme.splitlines()
+    wanted = [line for line in markdown.splitlines() if line.strip()]
+    i = 0
+    for line in _README_LINES:
+        if i < len(wanted) and _same_to_the_printed_digits(wanted[i], line):
+            i += 1
+    return i == len(wanted)
+
+
 def _first_difference(produced, blocks):
     """Where the closest block in the README stops matching what the command printed."""
     flat = lambda t: _re.sub(r"\s+", " ", t).strip()
@@ -200,7 +222,7 @@ for _cmd in ("verify", "bracket"):
 
 _yield_rows = beam.yield_rows()
 check("the README quotes the yield table, row for row",
-      beam.yield_markdown(_yield_rows) in readme,
+      quoted_in_readme(beam.yield_markdown(_yield_rows)),
       "%d rows" % len(_yield_rows))
 _y12 = [r for r in _yield_rows if r["depth_mm"] == 12 and r["material"] == "aluminium"][0]
 _sec12 = section.rectangle(0.030, 0.012, 2700.0)
@@ -310,7 +332,7 @@ check("no single equivalent EI reproduces both the mode and the tip",
       and _mat[-1]["EI_ratio_aluminium"] < 0.5,
       [_mat[1]["EI_ratio_aluminium"], _mat[-1]["EI_ratio_aluminium"]])
 check("every row of the two-material table is the row the model produces",
-      beam.two_material_markdown(_mat) in readme, "table missing")
+      quoted_in_readme(beam.two_material_markdown(_mat)), "table missing")
 _flat = " ".join(readme.split())      # the prose wraps, so match it unwrapped
 check("the README quotes the equal-mass comparison it measured",
       "%.2f Hz against %.2f Hz" % (_mat[2]["first_hz"], _mat[2]["first_hz_same_mass"]) in _flat
@@ -603,8 +625,8 @@ check("so it halves when the mesh doubles, which is the table's own 18.88 to 9.9
 check("a snap always stiffens the beam, because the nearer node is towards the root",
       all(r["snap_worst_pct"] < 0.0 for r in _snap), [r["snap_worst_pct"] for r in _snap])
 check("the README quotes the snap table the code produces",
-      all(line in readme for line in beam.payload_snap_markdown(_snap).splitlines()
-          if line.startswith("|")))
+      quoted_in_readme("\n".join(line for line in beam.payload_snap_markdown(_snap).splitlines()
+                                 if line.startswith("|"))))
 
 # a point load that is not on a node: the exactness claim stops at the loaded element
 _pt_sec = section.rectangle(0.030, 0.008)
@@ -625,9 +647,11 @@ check("the field error tracks where the load sits inside its element, not the me
       and abs(_pt_pos[-1]["at_load_error_pct"]) > 10.0 * abs(_pt_pos[5]["at_load_error_pct"]),
       [r["at_load_error_pct"] for r in _pt_pos])
 check("the README quotes both point-load tables the code produces",
-      all(line in readme for line in beam.point_load_markdown(_pt).splitlines() if line.startswith("|"))
-      and all(line in readme for line in
-              beam.point_load_position_markdown(_pt_pos, 8).splitlines() if line.startswith("|")))
+      quoted_in_readme("\n".join(line for line in beam.point_load_markdown(_pt).splitlines()
+                                 if line.startswith("|")))
+      and quoted_in_readme("\n".join(line for line in
+                                     beam.point_load_position_markdown(_pt_pos, 8).splitlines()
+                                     if line.startswith("|"))))
 
 
 # a beam bonded through the thickness, against the same steel welded end to end
@@ -641,8 +665,8 @@ check("and the bonded frequency peaks at a quarter steel, because past that the 
       max(_bond, key=lambda r: r["bonded_hz"])["steel_fraction"] == 0.25,
       [(r["steel_fraction"], round(r["bonded_hz"], 1)) for r in _bond])
 check("the README quotes the bonded table the code produces",
-      all(("| %.2f | %.1f Hz | %.1f Hz | %.3f |" % (r["steel_fraction"], r["bonded_hz"],
-                                                    r["segmented_hz"], r["ratio"])) in readme
+      all(quoted_in_readme("| %.2f | %.1f Hz | %.1f Hz | %.3f |"
+                           % (r["steel_fraction"], r["bonded_hz"], r["segmented_hz"], r["ratio"]))
           for r in _bond), [(r["steel_fraction"], round(r["bonded_hz"], 1)) for r in _bond])
 
 # --- where the steel sits in a bonded skin, and that layered is the ordinary section law
@@ -714,7 +738,7 @@ check("the plateau grows with the depth and with the mode",
       _shallow["plateau_pct"] < 0.05 < _deep["plateau_pct"],
       (_shallow["plateau_pct"], _deep["plateau_pct"]))
 check("the README quotes the convergence table, row for row",
-      all(line in readme for line in beam.timoshenko_mesh_markdown(_mesh).splitlines()))
+      quoted_in_readme(beam.timoshenko_mesh_markdown(_mesh)))
 
 _el = beam.elastica_rows()
 check("at a load small enough to be linear the elastica returns P L^3 / 3 EI",
@@ -777,8 +801,8 @@ check("strength ends every bracket in the table before stability does",
       all(r["euler_over_collapse"] > 1.0 for r in _collapse),
       min(r["euler_over_collapse"] for r in _collapse))
 check("the README quotes the collapse table",
-      all(line in readme for line in beam.collapse_markdown(_collapse).splitlines()
-          if line.startswith("|")))
+      quoted_in_readme("\n".join(line for line in beam.collapse_markdown(_collapse).splitlines()
+                                 if line.startswith("|"))))
 
 # --- past the hinge: the deflection the model can still answer ----------------------------------
 # the rectangular elastic-plastic curvature is checked against the stress distribution integrated
