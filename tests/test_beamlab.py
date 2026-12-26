@@ -126,13 +126,24 @@ import re as _re
 _NUMBER = _re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
-def _same_to_the_printed_digits(a, b, rtol=1e-9):
-    """Two blocks of printed output, equal in everything except the last digits of their numbers.
+def _last_place(token):
+    """The value of one unit in the last digit a printed number carries."""
+    m = _re.fullmatch(r"-?(\d+)(?:\.(\d+))?(?:[eE]([-+]?\d+))?", token)
+    frac = len(m.group(2) or "")
+    exp = int(m.group(3) or 0)
+    return 10.0 ** (exp - frac)
+
+
+def _same_to_the_printed_digits(a, b):
+    """Two blocks of printed output, equal in everything except the last printed digit of a number.
 
     A block has to be that command's own output, but the numbers in it are floating point and another
-    machine associates the same sums in another order. Comparing the bytes made this check pass only
-    on the machine the README was written on - it failed on a GitHub runner at the seventh digit of a
-    convergence error - so the text is compared exactly and the numbers to a relative tolerance.
+    machine associates the same sums in another order, so a value sitting on a rounding boundary can
+    print one digit differently. Comparing the bytes made this check pass only on the machine the
+    README was written on - it failed on a GitHub runner - and a relative tolerance on the values is
+    the wrong test for printed output, because what matters is whether the two agree to the digit they
+    print. The text is compared exactly; a number may differ by one unit in the coarser of the two
+    last printed places, which is a rounding boundary and nothing else.
     """
     def pieces(text):
         out, last = [], 0
@@ -150,8 +161,7 @@ def _same_to_the_printed_digits(a, b, rtol=1e-9):
             continue
         if _NUMBER.fullmatch(x) is None or _NUMBER.fullmatch(y) is None:
             return False
-        xv, yv = float(x), float(y)
-        if abs(xv - yv) > rtol * max(abs(xv), abs(yv)) + 1e-12:
+        if abs(float(x) - float(y)) > 1.5 * max(_last_place(x), _last_place(y)):
             return False
     return True
 
