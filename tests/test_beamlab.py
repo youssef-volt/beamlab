@@ -178,12 +178,25 @@ def _same_to_the_printed_digits(a, b):
     return True
 
 
+def _first_difference(produced, blocks):
+    """Where the closest block in the README stops matching what the command printed."""
+    flat = lambda t: _re.sub(r"\s+", " ", t).strip()
+    here = flat(produced)
+    near = max(blocks, key=lambda b: len(os.path.commonprefix([flat(b), here])))
+    there = flat(near)
+    i = next((k for k in range(min(len(here), len(there))) if here[k] != there[k]),
+             min(len(here), len(there)))
+    return "at %d: printed %r, README %r" % (i, here[max(0, i - 50):i + 50],
+                                             there[max(0, i - 50):i + 50])
+
+
 _blocks = _re.findall(r"```[a-zA-Z]*\n(.*?)\n```", readme, _re.S)
 for _cmd in ("verify", "bracket"):
     _text = command_block(_cmd)
+    _ok = any(_same_to_the_printed_digits(_text, block) for block in _blocks)
     check("the README's %s block is that command's own output, to the printed digits" % _cmd,
-          any(_same_to_the_printed_digits(_text, block) for block in _blocks),
-          "%d lines" % len(_text.splitlines()))
+          _ok,
+          "%d lines" % len(_text.splitlines()) if _ok else _first_difference(_text, _blocks))
 
 _yield_rows = beam.yield_rows()
 check("the README quotes the yield table, row for row",

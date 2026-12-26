@@ -37,26 +37,5 @@ jobs:
           echo "files a runner moved in their last digits (not a failure):"
           git status --short
           test -z "$(git status --short -- README.md)"
-      - name: where the runner's printed output differs from the README
-        run: |
-          python3 -m beamlab verify --json > /tmp/verify.out
-          python3 - <<'PY'
-import re
-readme = open("README.md", encoding="utf-8").read()
-out = open("/tmp/verify.out", encoding="utf-8").read().rstrip("\n")
-blocks = re.findall(r"```[a-zA-Z]*\n(.*?)\n```", readme, re.S)
-flat = lambda t: re.sub(r"\s+", " ", t).strip()
-here = flat(out)
-hit = [b for b in blocks if flat(b) == here]
-print("exact match in README:", bool(hit))
-if not hit:
-    near = [b for b in blocks if flat(b)[:200] == here[:200]]
-    print("blocks sharing the first 200 characters:", len(near))
-    if near:
-        a, b = flat(out), flat(near[0])
-        i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
-        print("first difference at character", i)
-        print("runner :", a[max(0, i-60):i+60])
-        print("README :", b[max(0, i-60):i+60])
       - name: the checks
         run: python3 tests/test_beamlab.py
