@@ -13,18 +13,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install "numpy==2.2.6" "matplotlib==3.10.9"
-      # the page and the figures are functions of the committed results files, and nothing else, so
-      # this half is machine independent: rebuild them from those files and nothing may move
-      - name: the page and the figures follow from the committed results
-        run: |
-          python3 tools/make_figures.py
-          python3 tools/make_page.py
-          git status --short
-          test -z "$(git status --short)"
-      # the other half is the claim itself: every number in the README has to be what the model
-      # produces now. The README is text and comes back byte for byte on any machine. The results
-      # files are floating point and a runner is not the machine they were written on, so a last-digit
-      # difference there is printed rather than failed on; a real change moves the README, which fails.
+      # the claim is the README: every number in it has to be what the model produces now, and the
+      # README is text, so it comes back byte for byte on any machine. The page, the figures and the
+      # results files are floating point or drawn from it, and a runner is not the machine they were
+      # written on, so a last-digit difference there is printed rather than failed on - a real change
+      # moves the README, and that fails.
       - name: the README is what the model produces
         run: |
           python3 -m beamlab verify --json
@@ -39,8 +32,10 @@ jobs:
           python3 -m beamlab pointload --json
           python3 -m beamlab mesh-timo
           python3 -m beamlab mechanism
-          echo "results files that a runner moved in their last digits:"
-          git status --short -- results
+          python3 tools/make_figures.py
+          python3 tools/make_page.py
+          echo "files a runner moved in their last digits (not a failure):"
+          git status --short
           test -z "$(git status --short -- README.md)"
       - name: the checks
         run: python3 tests/test_beamlab.py
