@@ -15,6 +15,7 @@
   <img alt="deps" src="https://img.shields.io/badge/deps-numpy%20%C2%B7%20matplotlib-0b7285?style=flat-square">
   <img alt="element" src="https://img.shields.io/badge/element-cubic%20Hermite-1f6f43?style=flat-square">
   <img alt="code licence" src="https://img.shields.io/badge/code%20licence-MIT-1f6f43?style=flat-square">
+  <img alt="ci" src="https://github.com/youssef-volt/beamlab/actions/workflows/ci.yml/badge.svg">
 </p>
 
 **A beam solver that is checked against the closed form, and a bracket trade that comes out of the check.**
@@ -1329,6 +1330,9 @@ python3 -m beamlab midpin --elements 4 5 8 16 32
 # 3b. a mass on the free end, against the transcendental equation
 python3 -m beamlab tipmass --json
 
+# 3b. the offset a payload's centre of mass really costs, and its results file
+python3 -m beamlab tipmass --tip-offset 0.02
+
 # 3b. rotary inertia, mode by mode, against the Timoshenko closed forms
 python3 -m beamlab rotary
 
@@ -1339,10 +1343,10 @@ python3 -m beamlab bolt
 python3 -m beamlab materials
 
 # 3e. a payload between two nodes, and what the snap costs the first mode
-python3 -m beamlab snap
+python3 -m beamlab snap --json
 
 # 3f. a point load between two nodes, and where the exactness claim stops
-python3 -m beamlab pointload
+python3 -m beamlab pointload --json
 
 # 3g. where the Timoshenko element's residual stops falling as the mesh refines
 python3 -m beamlab mesh-timo
@@ -1362,11 +1366,13 @@ python3 tests/test_beamlab.py     # 178 checks
 
 The check that these are the numbers the current code produces: clone the repository, run the
 generator above, and require `git status` empty. Nothing here is cached, so that re-simulates
-every number rather than replaying a saved file.
+every number rather than replaying a saved file. The `--json` flag is what writes a results file for the sections that take it, and the tip-offset
+table needs its own invocation: without those three lines this list left `results/pointload.json`,
+`results/snap.json` and `results/tip_offset.json` behind, which is how they were found.
 
 
-Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write `results/verify.json`,
-`results/bracket.json` and `results/tipmass.json`; step 4 reads only those files.
+Requires Python 3.10+, numpy and matplotlib. Steps 1 to 3 write the `results/*.json` files and the
+PNG the solver draws; steps 4 and 4b read only those files.
 
 ## Layout
 
