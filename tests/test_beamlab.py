@@ -121,10 +121,47 @@ def command_block(cmd):
     return buf.getvalue().rstrip("\n")
 
 
+import re as _re
+
+_NUMBER = _re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
+
+
+def _same_to_the_printed_digits(a, b, rtol=1e-9):
+    """Two blocks of printed output, equal in everything except the last digits of their numbers.
+
+    A block has to be that command's own output, but the numbers in it are floating point and another
+    machine associates the same sums in another order. Comparing the bytes made this check pass only
+    on the machine the README was written on - it failed on a GitHub runner at the seventh digit of a
+    convergence error - so the text is compared exactly and the numbers to a relative tolerance.
+    """
+    def pieces(text):
+        out, last = [], 0
+        for m in _NUMBER.finditer(text):
+            out.append(text[last:m.start()])
+            out.append(m.group(0))
+            last = m.end()
+        out.append(text[last:])
+        return out
+    pa, pb = pieces(a), pieces(b)
+    if len(pa) != len(pb):
+        return False
+    for x, y in zip(pa, pb):
+        if x == y:
+            continue
+        if _NUMBER.fullmatch(x) is None or _NUMBER.fullmatch(y) is None:
+            return False
+        xv, yv = float(x), float(y)
+        if abs(xv - yv) > rtol * max(abs(xv), abs(yv)) + 1e-12:
+            return False
+    return True
+
+
+_blocks = _re.findall(r"```[a-zA-Z]*\n(.*?)\n```", readme, _re.S)
 for _cmd in ("verify", "bracket"):
     _text = command_block(_cmd)
-    check("the README's %s block is that command's own output, verbatim" % _cmd,
-          ("```\n" + _text + "\n```") in readme, "%d lines" % len(_text.splitlines()))
+    check("the README's %s block is that command's own output, to the printed digits" % _cmd,
+          any(_same_to_the_printed_digits(_text, block) for block in _blocks),
+          "%d lines" % len(_text.splitlines()))
 
 _yield_rows = beam.yield_rows()
 check("the README quotes the yield table, row for row",
